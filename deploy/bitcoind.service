@@ -1,0 +1,19 @@
+[Unit]
+Description=Bitcoin Core Daemon (Pruned Mainnet for LuckyNonce)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=bitcoin
+Group=bitcoin
+ExecStart=/usr/local/bin/bitcoind -conf=/etc/bitcoin/bitcoin.conf -datadir=/var/lib/bitcoin
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=120
+PrivateTmp=true
+ProtectSystem=full
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

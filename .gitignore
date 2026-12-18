@@ -1,0 +1,7 @@
+.env
+node_modules/
+.DS_Store
+regtest-data/
+data/
+miner/luckynonce-miner
+miner/luckynonce-miner.exe

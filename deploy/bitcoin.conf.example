@@ -1,0 +1,24 @@
+# Pruned Mainnet Bitcoin Core config for LuckyNonce on a VPS / Google Cloud VM.
+# Place at /etc/bitcoin/bitcoin.conf (or ~/.bitcoin/bitcoin.conf).
+# Generate rpcauth via Bitcoin Core's share/rpcauth/rpcauth.py before production launch.
+
+server=1
+prune=550
+blockmaxweight=3990000
+dbcache=2048
+listen=1
+maxconnections=40
+printtoconsole=0
+
+# Wallet is disabled; coinbase payouts are constructed directly in raw block templates.
+disablewallet=1
+
+# Replace with rpcauth=<user>:<salt>$<hmac> (or rpcuser / rpcpassword) for Docker host RPC access:
+# rpcauth=luckynonce:...
+
+[main]
+rpcbind=127.0.0.1
+rpcbind=172.28.0.1
+rpcallowip=127.0.0.1
+rpcallowip=172.28.0.0/24
+rpcport=8332

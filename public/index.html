@@ -1,0 +1,547 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="LUCKY_NONCE">
+  <meta name="format-detection" content="telephone=no">
+  <title>LuckyNonce — Free Browser &amp; Solo Bitcoin Mining (0% Fee · No Login)</title>
+  <meta name="description" content="Open-source, non-custodial Bitcoin mining right in your browser or via Stratum ASIC/desktop miner. Join 15-miner shared rooms or mine true 100% solo with 0% site fee and zero accounts.">
+  <link rel="canonical" href="https://luckynonce.com/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="LUCKY_NONCE">
+  <meta property="og:title" content="LuckyNonce — Free Browser &amp; Solo Bitcoin Mining">
+  <meta property="og:description" content="Open-source, non-custodial Bitcoin mining right in your browser or via Stratum ASIC/desktop miner. 15-miner shared rooms or true 100% solo with 0% site fee and no accounts.">
+  <meta property="og:url" content="https://luckynonce.com/">
+  <meta property="og:image" content="https://luckynonce.com/icons/icon-512.png">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="LuckyNonce — Free Browser &amp; Solo Bitcoin Mining">
+  <meta name="twitter:description" content="Open-source, non-custodial Bitcoin mining in your browser or via Stratum ASIC/desktop miner. 0% site fee · zero logins.">
+  <meta name="twitter:image" content="https://luckynonce.com/icons/icon-512.png">
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "LuckyNonce",
+      "alternateName": "LUCKY_NONCE",
+      "url": "https://luckynonce.com/",
+      "applicationCategory": "FinanceApplication",
+      "operatingSystem": "Any",
+      "description": "Open-source, non-custodial Bitcoin mining right in your browser or via Stratum ASIC/desktop miner. Join 15-miner shared rooms or mine true 100% solo with 0% site fee and zero accounts.",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      }
+    }
+  </script>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-180.png">
+  <link rel="stylesheet" href="/css/style.css">
+  <script type="module" src="/js/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <button type="button" id="menu-btn" class="menu-btn" aria-label="How LuckyNonce works" aria-controls="how-dialog">☰</button>
+      <div class="brand">LUCKY_NONCE</div>
+    </div>
+    <span class="tagline">Crowd-sourced Bitcoin mining | browser-based | on-chain | zero-custody</span>
+    <div class="topbar-right">
+      <span id="btc-price" class="btc-price" title="Live BTC/USD spot price (Coinbase · updates every second)">BTC <strong id="btc-price-val">—</strong></span>
+      <button type="button" id="install-btn" class="install-btn" hidden>INSTALL APP</button>
+      <button type="button" id="widget-btn" class="widget-btn" aria-pressed="false" title="Pop out an always-on-top floating desktop mini-widget">WIDGET</button>
+      <button type="button" id="tour-btn" class="tour-trigger">TOUR</button>
+      <span id="consensus-badge" class="meta-pill" hidden>PROPOSAL OK</span>
+      <span id="chain-badge" class="meta-pill">—</span>
+      <span id="node-status" class="node-status" title="bitcoind"><i></i><span>connecting…</span></span>
+    </div>
+  </header>
+
+  <dialog id="how-dialog" class="how-dialog" closedby="any" aria-labelledby="how-title">
+    <div class="how-head">
+      <h1 id="how-title">HOW LUCKYNONCE WORKS</h1>
+      <button type="button" id="how-close" class="how-close" autofocus aria-label="Close">✕</button>
+    </div>
+    <ol class="how-list">
+      <li>
+        <b>Choose Shared Room or Solo Mine</b>
+        <span>Pick <b>Shared Room</b> to pool with up to 15 miners before 00:00 and split rewards (<code>1 / N</code>), or pick <b>Solo Mine</b> to start immediately with no countdown and keep <b>100%</b> of any block you find.</span>
+      </li>
+      <li>
+        <b>Locked Into the Block</b>
+        <span>Every address in your room—or just your single address in Solo mode—is written directly into the coinbase transaction and committed in the block's Merkle root (zero accounts or custody).</span>
+      </li>
+      <li>
+        <b>10-Minute Rounds or Continuous Solo</b>
+        <span>Shared Rooms lock at 00:00 for 10-minute rounds as browsers and rigs search nonces together. Solo Mine hashes continuously on the live Bitcoin tip until you click Stop. Cool Mode (1 thread, 25% duty) keeps devices cool.</span>
+      </li>
+      <li>
+        <b>100% to Miners (0% Site Fee)</b>
+        <span>Shared Rooms split 100% of the block reward + fees equally (<code>1 / N</code>) on-chain; Solo miners receive 100% directly on-chain, maturing after 100 confirmations (~16–17 hours).</span>
+      </li>
+      <li>
+        <b>No Logins, No Accounts, Nothing to Buy — 0% Site Cut</b>
+        <span>No sign-ups, no usernames, no passwords, no purchases, nothing—and LuckyNonce takes 0% of any reward (the full block reward + fees is split directly between you and the miners in your room, or 100% to you in Solo mode). Just bring a self-custody Bitcoin wallet address and harness the power of your browser, or connect your own desktop or ASIC miner to give yourself or your group an advantage!</span>
+      </li>
+    </ol>
+    <div class="how-meta">
+      <div class="how-actions">
+        <button type="button" id="btc-mining-link" class="how-link">How Bitcoin mining works →</button>
+        <button type="button" id="apart-link" class="how-link">What sets luckynonce.com apart →</button>
+        <button type="button" id="how-asic-link" class="how-link">Connect a desktop miner or ASIC →</button>
+        <button type="button" id="how-tour-btn" class="tour-trigger">TAKE THE INTERACTIVE TOUR</button>
+        <button type="button" id="how-install-btn" class="install-btn" hidden>INSTALL APP</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="btc-dialog" class="btc-dialog" closedby="any" aria-labelledby="btc-title">
+    <div class="how-head">
+      <h1 id="btc-title">HOW BITCOIN MINING WORKS</h1>
+      <button type="button" id="btc-close" class="how-close" autofocus aria-label="Close">✕</button>
+    </div>
+    <div class="btc-sections">
+      <section>
+        <h2>1. The 80-Byte Header &amp; Proof-of-Work</h2>
+        <p>Miners bundle pending network transactions into a candidate block summarized by an <b>80-byte block header</b>. To win the block, miners repeatedly hash that header with double-SHA-256 (<code>SHA-256(SHA-256(header))</code>), incrementing the <code>nNonce</code> counter until the output hash falls below Bitcoin's network difficulty <code>TARGET</code>.</p>
+      </section>
+      <section>
+        <h2>2. Multiple Payout Addresses Inside Each Block</h2>
+        <p>The very first transaction in every block is the <b>coinbase transaction</b>, which mints the block subsidy and collects all transaction fees. <b>The Bitcoin protocol allows multiple payout addresses to be included directly as outputs in each block's coinbase transaction—all cryptographically locked into the block's <code>hashMerkleRoot</code> header field.</b></p>
+        <p>LuckyNonce uses this native Bitcoin feature so every miner's self-custody address in the room is placed straight into the block itself—allowing the Bitcoin network to pay each winner directly on-chain without any accounts, intermediaries, or custody.</p>
+      </section>
+      <section>
+        <h2>3. Why Miners Win Rewards &amp; The 4-Year Halving</h2>
+        <p>Bitcoin has no central bank or payment processor, so the protocol pays a block reward (newly minted coins + transaction fees) to whichever miner first proves the work for the next valid block—turning electricity and hardware into open ledger security.</p>
+        <p>Every <code>210,000</code> blocks (~4 years), Bitcoin automatically cuts that newly minted coin subsidy in half (<code>50</code> → <code>25</code> → <code>12.5</code> → <code>6.25</code> → <code>3.125 BTC</code> today) to enforce the hard <b>21 million BTC</b> supply cap.</p>
+        <p>After 33 halvings—around the year <b>2140</b>—the new-coin subsidy eventually drops to <code>0 BTC</code> and disappears forever. From then on, winning blocks are funded entirely by <b>transaction fees</b> paid by users.</p>
+      </section>
+      <section>
+        <h2>4. Difficulty, Shared Odds &amp; 100-Block Maturity</h2>
+        <p>Bitcoin adjusts difficulty every 2,016 blocks so a new block is found roughly every 10 minutes worldwide. Grouping browsers into a room pools nonces to improve your room's odds while splitting <b>100%</b> of the reward equally (<code>1 / N</code>) across the <code>N</code> participants (0% site fee). Freshly mined coinbase outputs require <b>100 confirmations</b> (~16–17 hours) before they can be spent.</p>
+      </section>
+    </div>
+  </dialog>
+
+  <dialog id="apart-dialog" class="btc-dialog" closedby="any" aria-labelledby="apart-title">
+    <div class="how-head">
+      <h1 id="apart-title">WHAT SETS LUCKYNONCE.COM APART</h1>
+      <button type="button" id="apart-close" class="how-close" autofocus aria-label="Close">✕</button>
+    </div>
+    <div class="btc-sections">
+      <section>
+        <h2>1. Zero Hardware or Software Install to Start</h2>
+        <p>Other address-only pools still require buying an ASIC or compiling and configuring mining software before hashing a single nonce. On LuckyNonce, anyone can open a browser on a laptop or phone, paste a self-custody address, and hash real <code>PROPOSAL OK</code> Bitcoin block templates in seconds—and plug in a desktop miner or ASIC over Stratum (<code>:3333</code>) whenever ready.</p>
+      </section>
+      <section>
+        <h2>2. Non-Custodial Group Rooms (1 / N On-Chain) + True Solo</h2>
+        <p>Traditional multi-miner pools require accounts, custodial balances, and withdrawal minimums, while existing solo pools are strictly winner-take-all. LuckyNonce packs up to 15 miners' self-custody addresses directly into the block's coinbase transaction at <code>0%</code> site fee (<code>1 / N</code> on-chain split), with an instant <b>Solo Mine</b> toggle right beside it for <code>100%</code> solo play.</p>
+      </section>
+      <section>
+        <h2>3. Zero Logins, Zero Accounts, 0% Site Cut</h2>
+        <p>No sign-ups, no usernames, no passwords, no purchases, and no cut taken by the site. Your self-custody Bitcoin address is your only identity, and <code>100%</code> of any block subsidy + fees goes directly on-chain from the Bitcoin network to the winning miner(s).</p>
+      </section>
+      <section>
+        <h2>4. Radical Transparency &amp; Live Education</h2>
+        <p>Inspect the live 80-byte block header byte-by-byte, snoop on real mempool transactions inside your candidate block, see live Bitcoin Core <code>PROPOSAL OK</code> consensus validation, and pull out the right-edge drawer to audit the SHA-256-verified open-source core code.</p>
+      </section>
+    </div>
+  </dialog>
+
+  <dialog id="ios-install-dialog" class="btc-dialog ios-install-dialog" closedby="any" aria-labelledby="ios-install-title">
+    <div class="how-head">
+      <h1 id="ios-install-title">INSTALL ON IPHONE / IPAD</h1>
+      <button type="button" id="ios-install-close" class="how-close" autofocus aria-label="Close">✕</button>
+    </div>
+    <ol class="how-list">
+      <li>
+        <b>1. Open in Safari &amp; Tap Share</b>
+        <span>Tap the <b>Share</b> button in Safari's toolbar (the square with an upward arrow).</span>
+      </li>
+      <li>
+        <b>2. Add to Home Screen</b>
+        <span>Scroll down, tap <b>Add to Home Screen</b>, and confirm <b>LUCKY_NONCE</b> to run full-screen as a standalone app.</span>
+      </li>
+    </ol>
+  </dialog>
+
+  <main class="splash">
+    <section class="stage-main" aria-label="Block header and mining control">
+      <!-- White wireframe 80-byte Bitcoin block header -->
+      <div class="hdr-frame" id="header-viz" aria-label="80-byte Bitcoin block header">
+        <div class="hdr-row hdr-row-1">
+          <div class="hcell" data-field="version">
+            <div class="hcell-label"><span>nVersion</span><span>00–03</span></div>
+            <code class="hcell-val" id="hdr-version-hex">—</code>
+          </div>
+          <div class="hcell" data-field="prev">
+            <div class="hcell-label"><span>hashPrevBlock</span><span>04–35</span></div>
+            <code class="hcell-val" id="hdr-prev-hex">—</code>
+          </div>
+        </div>
+
+        <div class="hdr-row hdr-row-2">
+          <div class="hcell" data-field="merkle">
+            <div class="hcell-label"><span>hashMerkleRoot</span><span>36–67</span></div>
+            <code class="hcell-val" id="hdr-merkle-hex">—</code>
+          </div>
+        </div>
+
+        <div class="hdr-row hdr-row-3">
+          <div class="hcell" data-field="time">
+            <div class="hcell-label"><span>nTime</span><span>68–71</span></div>
+            <code class="hcell-val" id="hdr-time-hex">—</code>
+          </div>
+          <div class="hcell" data-field="bits">
+            <div class="hcell-label"><span>nBits</span><span>72–75</span></div>
+            <code class="hcell-val" id="hdr-bits-hex">—</code>
+          </div>
+          <div class="hcell cell-nonce" id="nonce-cell" data-field="nonce">
+            <div class="hcell-label"><span>nNonce</span><span>76–79</span></div>
+            <code class="hcell-val" id="hdr-nonce-hex">00 00 00 00</code>
+          </div>
+        </div>
+      </div>
+
+      <div class="hash-strip" aria-label="Double SHA-256 hash output">
+        <div class="hstrip-row">
+          <span class="hstrip-k">SHA256d</span>
+          <code class="hstrip-v" id="viz-live-hash">—</code>
+        </div>
+        <div class="hstrip-row">
+          <span class="hstrip-k">TARGET</span>
+          <code class="hstrip-v" id="viz-target-hash">—</code>
+        </div>
+      </div>
+
+      <!-- Mining mode switch: Shared Room vs. True Solo -->
+      <div class="mode-switch" id="mode-switch" role="group" aria-label="Mining mode">
+        <button type="button" class="mode-btn active" id="mode-room-btn" data-mode="room" aria-pressed="true">
+          <span class="mode-title">SHARED ROOM</span>
+          <span class="mode-sub">Up to 15 miners · 10-min rounds</span>
+        </button>
+        <button type="button" class="mode-btn" id="mode-solo-btn" data-mode="solo" aria-pressed="false">
+          <span class="mode-title">SOLO MINE</span>
+          <span class="mode-sub">100% yours · instant start</span>
+        </button>
+      </div>
+
+      <!-- Next-round countdown prompt -->
+      <div class="round-banner" id="round-banner">
+        <div class="banner-left">
+          <span id="banner-label">NEXT ROUND STARTS IN</span>
+          <strong id="banner-countdown">--:--</strong>
+        </div>
+        <span class="banner-cta" id="banner-cta">ENTER ADDRESS &amp; CLICK JOIN BEFORE 00:00</span>
+      </div>
+
+      <!-- Address + Join / Mine button -->
+      <form id="mine-form" class="mine-form" novalidate>
+        <label for="address" class="sr-only">Bitcoin payout address</label>
+        <input id="address" name="address" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="bc1q…" inputmode="text" aria-invalid="false">
+        <button type="submit" id="mine-btn" class="btn-start">JOIN</button>
+      </form>
+      <p id="join-status" class="status" role="status"></p>
+
+      <!-- Quiet utility bar + collapsible drawer -->
+      <div class="util-bar">
+        <div class="util-left">
+          <label class="cool-check">
+            <input type="checkbox" id="cool-mode" checked>
+            <span>Cool Mode (25%)</span>
+          </label>
+          <button type="button" id="bench-btn" class="btn-ghost">TEST HASHRATE</button>
+        </div>
+        <div class="micro-stats" id="micro-stats">
+          <i class="live-dot" id="rate-dot" aria-hidden="true"></i>
+          <span>YOU <span id="my-rate">0 H/s</span></span>
+          <span>·</span>
+          <span><span id="my-hashes">0</span> H</span>
+          <span>·</span>
+          <span>BEST <span id="my-zeros">0</span>b</span>
+        </div>
+      </div>
+
+      <details class="drawer">
+        <summary>Controls</summary>
+        <div class="drawer-grid">
+          <div class="drawer-col">
+            <div class="controls" id="advanced-controls">
+              <label>Threads <select id="threads"></select></label>
+              <label>Throttle <output id="throttle-out">25%</output>
+                <input type="range" id="throttle" min="10" max="100" step="5" value="25">
+              </label>
+            </div>
+            <p class="throttle-warn" role="note">
+              Warning: Running at full throttle for extended periods generates sustained heat and can damage your computer over time. Use sparingly, if at all.
+            </p>
+            <div class="drawer-opts">
+              <label class="chk"><input type="checkbox" id="remember" checked><span>Remember address</span></label>
+              <label class="chk"><input type="checkbox" id="auto-rejoin" checked><span>Auto-join next round</span></label>
+              <label class="chk"><input type="checkbox" id="fiat-toggle"><span>Show USD</span></label>
+            </div>
+          </div>
+          <div class="drawer-col">
+            <div class="drawer-sub">PARTICIPANTS (<span id="room-label-drawer">ROOM #1</span>)</div>
+            <ol id="participants" class="plist"></ol>
+            <div class="drawer-sub">WAITING NEXT ROUND (<span id="queue-count-drawer">0</span>)</div>
+            <ol id="queue-list" class="plist"></ol>
+          </div>
+          <div class="drawer-col drawer-wide">
+            <div class="drawer-sub">BLOCKS FOUND</div>
+            <div id="blocks" class="blocks"><span class="muted">None</span></div>
+          </div>
+        </div>
+      </details>
+
+      <details class="drawer tx-drawer" id="tx-drawer">
+        <summary>Block Transactions (<span id="tx-drawer-count">0</span>)</summary>
+        <div class="tx-toolbar">
+          <span id="tx-summary" class="tx-summary">Open to inspect live transactions in this candidate block.</span>
+          <button type="button" id="tx-refresh-btn" class="btn-ghost tx-mini-btn">REFRESH</button>
+        </div>
+        <div id="tx-list" class="tx-list"></div>
+        <div class="tx-footer" id="tx-footer" hidden>
+          <button type="button" id="tx-more-btn" class="btn-ghost tx-mini-btn">LOAD MORE</button>
+        </div>
+      </details>
+
+      <details class="drawer stratum-drawer" id="stratum-drawer">
+        <summary>Connect Desktop / ASIC Miner <span id="stratum-rigs" class="muted"></span></summary>
+        <div class="stratum-box" id="stratum-box">
+          <div class="stratum-rows">
+            <div class="stratum-row">
+              <span class="stratum-lbl">URL</span>
+              <code id="stratum-url" class="stratum-val">stratum+tcp://127.0.0.1:3333</code>
+              <button type="button" id="stratum-copy-url" class="btn-ghost stratum-copy">COPY</button>
+            </div>
+            <div class="stratum-row">
+              <span class="stratum-lbl">USER</span>
+              <code id="stratum-user" class="stratum-val">&lt;your-btc-address&gt;</code>
+              <button type="button" id="stratum-copy-user" class="btn-ghost stratum-copy">COPY</button>
+            </div>
+            <div class="stratum-row">
+              <span class="stratum-lbl">PASS</span>
+              <code class="stratum-val">x</code>
+            </div>
+          </div>
+          <div class="stratum-examples">
+            <div><b>Bitaxe / NerdAxe (AxeOS):</b> Host <code id="stratum-host-only">127.0.0.1</code> · Port <code id="stratum-port-only">3333</code> · User <code>&lt;address&gt;.bitaxe1</code></div>
+            <div><b>Antminer / WhatsMiner / Braiins:</b> Pool URL above · Worker <code>&lt;address&gt;.rig1</code> · Password <code>x</code></div>
+            <div class="stratum-cmd-row">
+              <code id="stratum-cpuminer-cmd" class="stratum-cmd">cpuminer -a sha256d -o stratum+tcp://127.0.0.1:3333 -u &lt;your-btc-address&gt; -p x</code>
+              <button type="button" id="stratum-copy-cmd" class="btn-ghost stratum-copy">COPY</button>
+            </div>
+          </div>
+          <p class="stratum-note">AsicBoost (BIP-310 version-rolling) &amp; VarDiff supported. Use <code>&lt;address&gt;.solo</code> as your username for true 100% solo mining without room splitting; ASICs appear as green squares.</p>
+        </div>
+      </details>
+    </section>
+
+    <aside class="stage-side" aria-label="Participants in room">
+      <div class="in-block-num">
+        <span id="slot-count">0</span><span class="cap"> / <span id="slot-cap">15</span></span>
+      </div>
+      <div class="in-block-label" id="in-block-label">ROOM #1 · WAITING</div>
+      <div class="slots" id="slots" aria-label="Room slots"></div>
+
+      <dl class="side-meta">
+        <dt id="side-timer-label">STARTS IN</dt><dd><span id="countdown">--:--</span> <span id="round-phase" class="phase-tag">WAITING</span></dd>
+        <dt>SPLIT</dt><dd><span id="split-frac">—</span> <span id="split-share"></span></dd>
+        <dt>GROUP RATE</dt><dd id="room-rate">0 H/s</dd>
+        <dt>YOUR RATE</dt><dd id="side-my-rate">0 H/s</dd>
+        <dt>ODDS</dt><dd id="room-odds">—</dd>
+        <div class="side-meta-row" id="my-blocks-row">
+          <dt id="side-blocks-label">GROUP BLOCKS</dt><dd id="my-blocks-count">0</dd>
+        </div>
+        <dt>MINING ROOMS</dt><dd id="rooms-count">0</dd>
+        <dt>MINING USERS</dt><dd id="miners-count">0</dd>
+        <dt>BLOCK</dt><dd id="net-height">—</dd>
+        <dt>TIP UPDATED</dt><dd id="tip-age">—</dd>
+        <dt>WAITING</dt><dd id="queue-count">0</dd>
+      </dl>
+    </aside>
+  </main>
+
+  <section class="leaderboard-section" aria-labelledby="leaderboard-title">
+    <details class="section-drawer" id="leaderboard-drawer">
+      <summary class="lb-head section-summary">
+        <span id="leaderboard-title" class="section-title">SITE LEADERBOARDS · TOP 10</span>
+        <span class="lb-site-stats"><span id="lb-mining-rooms">0</span> MINING ROOMS · <span id="lb-mining-users">0</span> MINING USERS · <span id="lb-blocks-found">0</span> BLOCKS FOUND</span>
+      </summary>
+      <div class="lb-grid">
+        <div class="lb-panel">
+          <h3 id="group-rates-title" class="lb-sub">LIVE GROUP HASHRATES</h3>
+          <div class="lb-table-wrap" tabindex="0" role="region" aria-labelledby="group-rates-title">
+            <table class="lb-table lb-group-rates-table">
+              <thead>
+                <tr>
+                  <th scope="col">#</th>
+                  <th scope="col">GROUP RATE</th>
+                  <th scope="col">ROOM</th>
+                  <th scope="col">MINERS</th>
+                </tr>
+              </thead>
+              <tbody id="group-hashrate-leaderboard-body">
+                <tr><td colspan="4" class="muted lb-empty">No active rooms yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="lb-panel">
+          <h3 id="rates-title" class="lb-sub">LIVE INDIVIDUAL HASHRATES</h3>
+          <div class="lb-table-wrap" tabindex="0" role="region" aria-labelledby="rates-title">
+            <table class="lb-table lb-rates-table">
+              <thead>
+                <tr>
+                  <th scope="col">#</th>
+                  <th scope="col">RATE</th>
+                  <th scope="col">ADDRESS</th>
+                  <th scope="col">ROOM</th>
+                </tr>
+              </thead>
+              <tbody id="hashrate-leaderboard-body">
+                <tr><td colspan="4" class="muted lb-empty">No active miners yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="lb-panel lb-panel-wide">
+          <h3 id="closest-title" class="lb-sub">CLOSEST HASHES</h3>
+          <div class="lb-table-wrap" tabindex="0" role="region" aria-labelledby="closest-title">
+            <table class="lb-table lb-closest-table">
+              <thead>
+                <tr>
+                  <th scope="col">#</th>
+                  <th scope="col">BITS</th>
+                  <th scope="col">HASH</th>
+                  <th scope="col">RATE</th>
+                  <th scope="col">ADDRESS</th>
+                  <th scope="col">BLOCK</th>
+                </tr>
+              </thead>
+              <tbody id="leaderboard-body">
+                <tr><td colspan="6" class="muted lb-empty">No hashes recorded yet — join a room to claim #1.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </details>
+  </section>
+
+  <section class="blocks-history-section" aria-labelledby="blocks-history-title">
+    <details class="section-drawer" id="blocks-drawer">
+      <summary class="lb-head section-summary">
+        <span id="blocks-history-title" class="section-title">BLOCKS FOUND</span>
+        <span class="lb-site-stats"><span id="blocks-total-count">0</span> BLOCKS · <span id="blocks-total-btc">0 BTC</span> EARNED</span>
+      </summary>
+      <div class="lb-table-wrap" tabindex="0" role="region" aria-labelledby="blocks-history-title">
+        <table class="lb-table lb-blocks-table">
+          <thead>
+            <tr>
+              <th scope="col">BLOCK</th>
+              <th scope="col">HASH</th>
+              <th scope="col">FOUND BY</th>
+              <th scope="col">EARNED</th>
+              <th scope="col">SPLIT</th>
+              <th scope="col">TIME</th>
+            </tr>
+          </thead>
+          <tbody id="blocks-history-body">
+            <tr><td colspan="6" class="muted lb-empty">No blocks found yet — first winning block will be recorded here permanently.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
+  </section>
+
+  <footer class="footer">
+    <div>0% site fee · 100% split among miners · 15-miner rooms · 100 confs to mature · non-custodial · MIT License &ldquo;AS IS&rdquo;</div>
+    <div class="footer-legal">
+      Experimental open-source software (MIT) provided &ldquo;AS IS&rdquo; &mdash; best-effort solo mining coordination with no guarantee of uptime, block acceptance, or payouts.
+    </div>
+    <div class="footer-legal">
+      Not financial advice: LuckyNonce does not endorse investing in Bitcoin. Bitcoin is a highly risky asset, and any money invested in it should be assumed lost. Consult a qualified financial advisor before purchasing Bitcoin on an exchange. While this site performs real Bitcoin mining, it was built for exploratory and educational purposes only.
+    </div>
+    <div class="footer-collab">
+      Built &amp; maintained by a solo developer &mdash; want to join me and make this site better? Email <a class="footer-mail" href="mailto:luckynonce@gmail.com">luckynonce@gmail.com</a>
+    </div>
+  </footer>
+  <div id="slot-tooltip" class="slot-tooltip" role="tooltip" hidden></div>
+  <div id="toast-region" class="toast-region" role="region" aria-label="Notifications"></div>
+  <div id="sr-announcer" class="sr-only" aria-live="polite"></div>
+
+  <!-- Soft blue-green interactive block header & site tour -->
+  <div id="tour-prompt" class="tour-card tour-prompt" popover="manual" role="dialog" aria-labelledby="tour-prompt-title">
+    <div class="tour-head">
+      <span class="tour-kicker">SITE TOUR</span>
+      <button type="button" id="tour-prompt-x" class="tour-close" popovertarget="tour-prompt" popovertargetaction="hide" aria-label="Dismiss tour prompt">✕</button>
+    </div>
+    <h2 id="tour-prompt-title">Want a quick tour of LuckyNonce?</h2>
+    <p class="tour-body">Walk through the live block header, shared rooms, transactions, desktop/ASIC setup, leaderboards, and open-source code.</p>
+    <div class="tour-actions">
+      <button type="button" id="tour-dismiss-btn" class="tour-btn-secondary" popovertarget="tour-prompt" popovertargetaction="hide">NOT NOW</button>
+      <button type="button" id="tour-start-btn" class="tour-btn-primary">START TOUR</button>
+    </div>
+  </div>
+
+  <div id="tour-popover" class="tour-card tour-step" popover="manual" role="dialog" aria-labelledby="tour-step-title">
+    <div class="tour-head">
+      <span id="tour-progress" class="tour-kicker">1 / 18</span>
+      <button type="button" id="tour-close-btn" class="tour-close" popovertarget="tour-popover" popovertargetaction="hide" aria-label="Close tour">✕</button>
+    </div>
+    <h2 id="tour-step-title"></h2>
+    <p id="tour-step-body" class="tour-body"></p>
+    <div class="tour-actions">
+      <button type="button" id="tour-prev-btn" class="tour-btn-secondary">BACK</button>
+      <button type="button" id="tour-next-btn" class="tour-btn-primary">NEXT</button>
+    </div>
+  </div>
+
+  <!-- Right-edge pull-to-reveal core open-source audit drawer -->
+  <aside id="source-drawer" class="source-drawer" aria-label="Core open-source code">
+    <button type="button" id="source-handle" class="source-handle" aria-expanded="false" aria-controls="source-panel" aria-label="Core open-source code handle. Drag left, press Enter to toggle, or use Left and Right arrow keys to resize.">
+      <span class="source-chevron" aria-hidden="true">‹</span>
+      <span class="source-grip" aria-hidden="true"></span>
+      <span class="source-handle-label">SOURCE CODE</span>
+    </button>
+    <div id="source-panel" class="source-panel" inert>
+      <div class="source-head">
+        <div class="source-head-text">
+          <div class="source-title-row">
+            <h2>CORE SOURCE CODE</h2>
+            <span class="source-badge">MIT · LIVE</span>
+          </div>
+          <p class="source-subtitle">Live browser hashing + server coinbase, split &amp; submitblock logic · SHA-256 verified locally</p>
+        </div>
+        <button type="button" id="source-close" class="tour-close" aria-label="Close source code drawer">✕</button>
+      </div>
+      <div id="source-tabs" class="source-tabs" role="tablist" focusgroup="tablist nomemory" aria-label="Core source files"></div>
+      <div class="source-meta">
+        <code id="source-path">/js/worker.js</code>
+        <span id="source-stats" class="source-stats">—</span>
+        <code id="source-sha" class="source-sha" title="">—</code>
+        <div class="source-meta-actions">
+          <button type="button" id="source-copy" class="source-mini-btn">COPY</button>
+          <a id="source-raw" class="source-mini-btn" href="/js/worker.js" target="_blank" rel="noopener">RAW ↗</a>
+        </div>
+      </div>
+      <div id="source-viewport" class="source-viewport" role="tabpanel" tabindex="0" aria-labelledby="source-tab-0">
+        <div class="code-grid">
+          <div id="source-gutter" class="code-gutter" aria-hidden="true"></div>
+          <pre class="code-body"><code id="source-code">Drag left or click to inspect live browser code…</code></pre>
+        </div>
+      </div>
+    </div>
+  </aside>
+</body>
+</html>

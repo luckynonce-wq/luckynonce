@@ -1,0 +1,10 @@
+.git
+.env
+.env.*
+!.env.example
+data/
+regtest-data/
+node_modules/
+test/
+.DS_Store
+*.log

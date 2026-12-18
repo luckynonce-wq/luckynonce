@@ -1,0 +1,49 @@
+services:
+  luckynonce:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8080
+      STRATUM_HOST: 0.0.0.0
+      STRATUM_PORT: ${STRATUM_PORT:-3333}
+      TRUST_PROXY: "true"
+    ports:
+      - "${STRATUM_PORT:-3333}:3333"
+    extra_hosts:
+      - "host.docker.internal:172.28.0.1"
+    volumes:
+      - luckynonce_data:/app/data
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - luckynonce
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+      WWW_DOMAIN: ${WWW_DOMAIN:-http://www.localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+networks:
+  default:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24
+          gateway: 172.28.0.1
+
+volumes:
+  luckynonce_data:
+  caddy_data:
+  caddy_config:

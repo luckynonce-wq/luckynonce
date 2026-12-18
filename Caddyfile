@@ -1,0 +1,12 @@
+{$DOMAIN:localhost} {
+	encode gzip zstd
+
+	reverse_proxy luckynonce:8080 {
+		# Disable response buffering so 1 Hz SSE (/api/events) streams immediately
+		flush_interval -1
+	}
+}
+
+{$WWW_DOMAIN:http://www.localhost} {
+	redir https://{$DOMAIN:localhost}{uri} permanent
+}
