@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: MIT
 /**
- * Zero-dependency X (@lucky_nonce) milestone bot using OAuth 1.0a (HMAC-SHA1)
- * and X API v2 (`POST https://api.x.com/2/tweets`).
+ * Zero-dependency X (@lucky_nonce) milestone bot supporting both:
+ *   - OAuth 2.0 User Context (Bearer + automatic refresh_token rotation, Dec 2026+ apps)
+ *   - Legacy OAuth 1.0a User Context (HMAC-SHA1)
  *
- * Posts on:
+ * Posts to X API v2 (`POST https://api.x.com/2/tweets`) on:
  *   1. Winning Bitcoin blocks (immediate, bypasses daily non-block cap)
  *   2. New all-time #1 closest hash (debounced & floored by minClosestBits)
  *   3. New sustained all-time peak Group and Solo hashrates
  */
 import { createHmac, randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 
 const TWEETS_URL = 'https://api.x.com/2/tweets';
+const OAUTH2_TOKEN_URL = 'https://api.x.com/2/oauth2/token';
 const DAY_MS = 24 * 60 * 60_000;
 const RATE_UNITS = ['H/s', 'kH/s', 'MH/s', 'GH/s', 'TH/s', 'PH/s', 'EH/s'];
 
@@ -57,6 +61,38 @@ export function buildOAuth1Header({
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([k, v]) => `${pctEncode(k)}="${pctEncode(v)}"`);
   return `OAuth ${headerPairs.join(', ')}`;
+}
+
+function loadOAuth2Token(filePath, logger) {
+  if (!filePath || !existsSync(filePath)) return null;
+  try {
+    const parsed = JSON.parse(readFileSync(filePath, 'utf8'));
+    if (!parsed || typeof parsed !== 'object') return null;
+    return {
+      accessToken: typeof parsed.accessToken === 'string' ? parsed.accessToken : '',
+      refreshToken: typeof parsed.refreshToken === 'string' ? parsed.refreshToken : '',
+      expiresAt: Number.isFinite(Number(parsed.expiresAt)) ? Number(parsed.expiresAt) : 0,
+      seedAccessToken: typeof parsed.seedAccessToken === 'string' ? parsed.seedAccessToken : '',
+      seedRefreshToken: typeof parsed.seedRefreshToken === 'string' ? parsed.seedRefreshToken : '',
+    };
+  } catch (err) {
+    logger?.warn?.(`[xbot] failed to read OAuth2 token cache: ${err.message}`);
+    return null;
+  }
+}
+
+function saveOAuth2Token(filePath, data, logger) {
+  if (!filePath) return false;
+  const tmpPath = `${filePath}.${process.pid}.tmp`;
+  try {
+    mkdirSync(dirname(filePath), { recursive: true });
+    writeFileSync(tmpPath, JSON.stringify(data, null, 2) + '\n', { encoding: 'utf8', mode: 0o600 });
+    renameSync(tmpPath, filePath);
+    return true;
+  } catch (err) {
+    logger?.warn?.(`[xbot] failed to persist OAuth2 token cache: ${err.message}`);
+    return false;
+  }
 }
 
 function formatBtc(sats) {
@@ -162,9 +198,24 @@ export function createXBot({
   blockRetryDelaysMs = [500, 1500],
 } = {}) {
   const xCfg = config?.xBot || {};
-  const hasCreds = Boolean(xCfg.apiKey && xCfg.apiSecret && xCfg.accessToken && xCfg.accessSecret);
+  const seedAccess = xCfg.oauth2AccessToken || '';
+  const seedRefresh = xCfg.oauth2RefreshToken || '';
+  const persisted = loadOAuth2Token(xCfg.oauth2TokenFile, logger);
+  const envMatchesSeed = Boolean(
+    persisted
+    && persisted.seedRefreshToken === seedRefresh
+    && persisted.seedAccessToken === seedAccess
+    && (persisted.accessToken || persisted.refreshToken),
+  );
+  const oauth2 = envMatchesSeed
+    ? { accessToken: persisted.accessToken, refreshToken: persisted.refreshToken, expiresAt: persisted.expiresAt }
+    : { accessToken: seedAccess, refreshToken: seedRefresh, expiresAt: 0 };
+
+  const hasOAuth2 = Boolean(oauth2.accessToken || (oauth2.refreshToken && xCfg.clientId));
+  const hasOAuth1 = Boolean(xCfg.apiKey && xCfg.apiSecret && xCfg.accessToken && xCfg.accessSecret);
+  const authMode = hasOAuth2 ? 'oauth2' : (hasOAuth1 ? 'oauth1' : 'none');
   const chainAllowed = config?.network === xCfg.allowedChain;
-  const active = Boolean(xCfg.enabled && (xCfg.dryRun || hasCreds) && chainAllowed);
+  const active = Boolean(xCfg.enabled && (xCfg.dryRun || authMode !== 'none') && chainAllowed);
 
   let started = false;
   let pollTimer = null;
@@ -189,6 +240,67 @@ export function createXBot({
     return nonBlockPostTimes.length < (xCfg.maxDailyPosts || 10);
   }
 
+  async function refreshOAuth2Token() {
+    if (!oauth2.refreshToken || !xCfg.clientId) return false;
+    try {
+      const body = new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: oauth2.refreshToken,
+        client_id: xCfg.clientId,
+      });
+      const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
+      if (xCfg.clientSecret) {
+        headers.Authorization = `Basic ${Buffer.from(`${xCfg.clientId}:${xCfg.clientSecret}`).toString('base64')}`;
+      }
+      const res = await fetchImpl(OAUTH2_TOKEN_URL, {
+        method: 'POST',
+        headers,
+        body: body.toString(),
+      });
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => '');
+        logger?.warn?.(`[xbot] OAuth2 refresh failed HTTP ${res.status}: ${errBody.slice(0, 200)}`);
+        return false;
+      }
+      const data = await res.json();
+      if (!data?.access_token) return false;
+      oauth2.accessToken = String(data.access_token);
+      if (data.refresh_token) oauth2.refreshToken = String(data.refresh_token);
+      const ttlSec = Number(data.expires_in) || 7200;
+      oauth2.expiresAt = now() + ttlSec * 1000;
+      saveOAuth2Token(xCfg.oauth2TokenFile, {
+        accessToken: oauth2.accessToken,
+        refreshToken: oauth2.refreshToken,
+        expiresAt: oauth2.expiresAt,
+        seedAccessToken: seedAccess,
+        seedRefreshToken: seedRefresh,
+      }, logger);
+      logger?.info?.('[xbot] refreshed OAuth2 token');
+      return true;
+    } catch (err) {
+      logger?.warn?.(`[xbot] OAuth2 refresh error: ${err.message}`);
+      return false;
+    }
+  }
+
+  async function buildAuthHeader() {
+    if (authMode === 'oauth2') {
+      if (!oauth2.accessToken || (oauth2.expiresAt > 0 && now() >= oauth2.expiresAt - 60_000)) {
+        await refreshOAuth2Token();
+      }
+      return oauth2.accessToken ? `Bearer ${oauth2.accessToken}` : null;
+    }
+    return buildOAuth1Header({
+      method: 'POST',
+      url: TWEETS_URL,
+      apiKey: xCfg.apiKey,
+      apiSecret: xCfg.apiSecret,
+      accessToken: xCfg.accessToken,
+      accessSecret: xCfg.accessSecret,
+      timestamp: String(Math.floor(now() / 1000)),
+    });
+  }
+
   async function sendTweet(text, { retries = 0, tag = 'milestone' } = {}) {
     if (xCfg.dryRun) {
       totalPosted += 1;
@@ -196,17 +308,14 @@ export function createXBot({
       return { ok: true, dryRun: true };
     }
     const maxAttempts = Math.max(1, 1 + retries);
+    let refreshedOn401 = false;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       try {
-        const auth = buildOAuth1Header({
-          method: 'POST',
-          url: TWEETS_URL,
-          apiKey: xCfg.apiKey,
-          apiSecret: xCfg.apiSecret,
-          accessToken: xCfg.accessToken,
-          accessSecret: xCfg.accessSecret,
-          timestamp: String(Math.floor(now() / 1000)),
-        });
+        const auth = await buildAuthHeader();
+        if (!auth) {
+          logger?.warn?.(`[xbot] ${tag} skipped: missing X credentials`);
+          return { ok: false };
+        }
         const res = await fetchImpl(TWEETS_URL, {
           method: 'POST',
           headers: {
@@ -219,6 +328,14 @@ export function createXBot({
           totalPosted += 1;
           logger?.info?.(`[xbot] posted ${tag} tweet (${text.length} chars)`);
           return { ok: true };
+        }
+        if (res.status === 401 && authMode === 'oauth2' && !refreshedOn401 && oauth2.refreshToken && xCfg.clientId) {
+          refreshedOn401 = true;
+          const ok = await refreshOAuth2Token();
+          if (ok) {
+            attempt -= 1;
+            continue;
+          }
         }
         const errBody = await res.text().catch(() => '');
         const transient = res.status >= 500 || res.status === 429;
@@ -371,6 +488,7 @@ export function createXBot({
       return {
         enabled: Boolean(xCfg.enabled),
         active,
+        authMode,
         dryRun: Boolean(xCfg.dryRun),
         chain: config?.network || null,
         allowedChain: xCfg.allowedChain || 'mainnet',

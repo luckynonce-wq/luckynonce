@@ -3,7 +3,7 @@
  * See .env.example for documentation of every option.
  */
 import { readFileSync, existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { NETWORKS } from '../shared/address.js';
 
 function loadDotEnv(path = resolve(process.cwd(), '.env')) {
@@ -48,6 +48,11 @@ export function loadConfig(env = process.env, { dotenv = true } = {}) {
     ? (/^(none|false|off|0)$/i.test(rawState) ? null : resolve(rawState))
     : (mock ? null : resolve(process.cwd(), 'data', `state-${network}.json`));
 
+  const rawTokenFile = env.X_OAUTH2_TOKEN_FILE?.trim();
+  const oauth2TokenFile = rawTokenFile
+    ? (/^(none|false|off|0)$/i.test(rawTokenFile) ? null : resolve(rawTokenFile))
+    : (stateFile ? join(dirname(stateFile), 'x-oauth2-token.json') : null);
+
   const stratumPort = Math.max(0, int(env.STRATUM_PORT, 3333));
   const stratumEnabled = env.STRATUM_ENABLED !== undefined
     ? bool(env.STRATUM_ENABLED)
@@ -91,6 +96,11 @@ export function loadConfig(env = process.env, { dotenv = true } = {}) {
       enabled: bool(env.X_BOT_ENABLED, false),
       dryRun: bool(env.X_BOT_DRY_RUN, false),
       allowedChain: (env.X_BOT_ALLOWED_CHAIN || 'mainnet').toLowerCase(),
+      clientId: env.X_CLIENT_ID?.trim() || '',
+      clientSecret: env.X_CLIENT_SECRET?.trim() || '',
+      oauth2AccessToken: env.X_OAUTH2_ACCESS_TOKEN?.trim() || '',
+      oauth2RefreshToken: env.X_OAUTH2_REFRESH_TOKEN?.trim() || '',
+      oauth2TokenFile,
       apiKey: env.X_API_KEY?.trim() || '',
       apiSecret: env.X_API_SECRET?.trim() || '',
       accessToken: env.X_ACCESS_TOKEN?.trim() || '',

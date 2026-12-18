@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig } from '../src/config.js';
@@ -365,4 +365,89 @@ test('xBot caps non-block posts per 24h while block-found bypasses cap and retri
   assert.equal(posted.length, 2);
   assert.match(posted[1], /BLOCK FOUND/);
   bot.stop();
+});
+
+test('xBot supports OAuth 2.0 Bearer auth, auto-refresh on 401, rotation persistence, and restart reload', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ln-xoauth2-'));
+  const tokenFile = join(dir, 'x-oauth2-token.json');
+  try {
+    let clock = 1_700_000_000_000;
+    const cfg = loadConfig({
+      BITCOIN_NETWORK: 'mainnet',
+      ALLOW_MAINNET: 'true',
+      BITCOIN_RPC_MOCK: 'false',
+      X_BOT_ENABLED: 'true',
+      X_BOT_ALLOWED_CHAIN: 'mainnet',
+      X_CLIENT_ID: 'cid_123',
+      X_CLIENT_SECRET: 'csec_456',
+      X_OAUTH2_ACCESS_TOKEN: 'initial_access',
+      X_OAUTH2_REFRESH_TOKEN: 'initial_refresh',
+      X_OAUTH2_TOKEN_FILE: tokenFile,
+    }, { dotenv: false });
+
+    const calls = [];
+    const room = new MockRoom();
+    const bot = createXBot({
+      config: cfg,
+      room,
+      now: () => clock,
+      fetchImpl: async (url, opts) => {
+        calls.push({ url, auth: opts.headers.Authorization, body: opts.body });
+        if (url.endsWith('/2/oauth2/token')) {
+          return new Response(JSON.stringify({
+            access_token: 'rotated_access_2',
+            refresh_token: 'rotated_refresh_2',
+            expires_in: 7200,
+          }), { status: 200 });
+        }
+        // First tweet attempt rejects initial_access with 401, triggering auto-refresh + retry
+        if (opts.headers.Authorization === 'Bearer initial_access') {
+          return new Response('expired', { status: 401 });
+        }
+        return new Response(JSON.stringify({ data: { id: '999' } }), { status: 201 });
+      },
+      logger: quiet,
+    });
+    assert.equal(bot.status().authMode, 'oauth2');
+    assert.equal(bot.status().active, true);
+    bot.start();
+
+    room.emit('block', { height: 980800, hash: '0'.repeat(64), totalSats: '315000000', solo: true, participants: 1 });
+    await bot.flush();
+
+    assert.equal(calls.length, 3);
+    assert.equal(calls[0].auth, 'Bearer initial_access');
+    assert.equal(calls[1].url, 'https://api.x.com/2/oauth2/token');
+    assert.equal(calls[1].auth, `Basic ${Buffer.from('cid_123:csec_456').toString('base64')}`);
+    assert.match(calls[1].body, /grant_type=refresh_token/);
+    assert.match(calls[1].body, /refresh_token=initial_refresh/);
+    assert.equal(calls[2].auth, 'Bearer rotated_access_2');
+    bot.stop();
+
+    const saved = JSON.parse(readFileSync(tokenFile, 'utf8'));
+    assert.equal(saved.accessToken, 'rotated_access_2');
+    assert.equal(saved.refreshToken, 'rotated_refresh_2');
+    assert.equal(saved.seedRefreshToken, 'initial_refresh');
+
+    // Simulate container restart with the same seed env vars -> must load rotated_access_2 from disk
+    const restartCalls = [];
+    const bot2 = createXBot({
+      config: cfg,
+      room,
+      now: () => clock + 30_000,
+      fetchImpl: async (url, opts) => {
+        restartCalls.push({ url, auth: opts.headers.Authorization });
+        return new Response('{}', { status: 201 });
+      },
+      logger: quiet,
+    });
+    bot2.start();
+    room.emit('block', { height: 980801, hash: '0'.repeat(64), totalSats: '315000000', solo: true, participants: 1 });
+    await bot2.flush();
+    assert.equal(restartCalls.length, 1);
+    assert.equal(restartCalls[0].auth, 'Bearer rotated_access_2');
+    bot2.stop();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -280,7 +280,7 @@ if (isMain) {
     const sBound = stratum?.address();
     if (sBound) console.log(`  stratum=stratum+tcp://${sBound.address}:${sBound.port} (AsicBoost + VarDiff)`);
     const xb = xBot.status();
-    if (xb.active) console.log(`  xbot=${xb.dryRun ? 'dry-run' : 'enabled'} (chain=${xb.allowedChain})`);
+    if (xb.active) console.log(`  xbot=${xb.dryRun ? 'dry-run' : 'enabled'} (${xb.authMode}, chain=${xb.allowedChain})`);
     const loadedSummary = (room.leaderboard.length || room.blocksFoundTotal)
       ? ` (loaded ${room.leaderboard.length} closest, ${room.blocksFoundTotal} blocks)`
       : '';
