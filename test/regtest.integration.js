@@ -5,9 +5,11 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { existsSync as existsSyncFs, readFileSync as readFileSyncFs } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createRpcClient } from '../src/rpc.js';
 import { RoomManager } from '../src/roomManager.js';
+import { createServer } from '../src/server.js';
 import { createStratumServer } from '../src/stratum.js';
 import { loadConfig } from '../src/config.js';
 import { decodeAddress } from '../shared/address.js';
@@ -472,6 +474,209 @@ test('full end-to-end Stratum v1 + AsicBoost (version-rolling) mining against re
     await new Promise((resolve) => {
       const t = setTimeout(() => { child.kill('SIGKILL'); resolve(); }, 5000);
       child.once('exit', () => { clearTimeout(t); resolve(); });
+    });
+    await rm(datadir, { recursive: true, force: true });
+  }
+});
+
+test('full end-to-end Solo Mine (HTTP REST + compiled C++ Stratum miner) against real bitcoind -regtest', { skip: !BITCOIND_DIR && 'Set BITCOIND_DIR to run regtest integration' }, async () => {
+  const datadir = await mkdtemp(join(tmpdir(), 'ln-solo-regtest-'));
+  const rpcPort = await getFreePort();
+  const bitcoindBin = join(BITCOIND_DIR, 'bitcoind');
+  const child = spawn(bitcoindBin, [
+    '-regtest',
+    `-datadir=${datadir}`,
+    `-rpcport=${rpcPort}`,
+    '-rpcbind=127.0.0.1',
+    '-rpcallowip=127.0.0.1',
+    '-rpcuser=ln',
+    '-rpcpassword=ln',
+    '-fallbackfee=0.0002',
+    '-server=1',
+    '-listen=0',
+    '-printtoconsole=0',
+  ], { stdio: 'ignore' });
+
+  const rpc = createRpcClient({
+    url: `http://127.0.0.1:${rpcPort}`,
+    user: 'ln',
+    password: 'ln',
+    timeoutMs: 10_000,
+  });
+
+  let room = null;
+  let httpServer = null;
+  let stratum = null;
+  let minerChild = null;
+  try {
+    for (let i = 0; i < 75; i++) {
+      try {
+        await rpc.getBlockchainInfo();
+        break;
+      } catch {
+        if (i === 74) throw new Error('bitcoind did not become ready in time');
+        await new Promise((r) => setTimeout(r, 200));
+      }
+    }
+
+    await rpc.call('createwallet', ['miner']);
+    const minerAddr = await rpc.call('getnewaddress', ['', 'bech32']);
+    await rpc.call('generatetoaddress', [101, minerAddr]);
+
+    const soloAddr = await rpc.call('getnewaddress', ['solo', 'bech32m']);
+    const peerAddr = await rpc.call('getnewaddress', ['peer', 'bech32']);
+    const mempoolTxid1 = await rpc.call('sendtoaddress', [peerAddr, 0.75]);
+    assert.ok(mempoolTxid1);
+
+    const stateFile = join(datadir, 'state.json');
+    const config = loadConfig({
+      BITCOIN_NETWORK: 'regtest',
+      BITCOIN_RPC_URL: `http://127.0.0.1:${rpcPort}`,
+      BITCOIN_RPC_USER: 'ln',
+      BITCOIN_RPC_PASSWORD: 'ln',
+      HOST: '127.0.0.1',
+      PORT: '0',
+      ROOM_CAPACITY: '5',
+      ROUND_SECONDS: '600',
+      LOBBY_SECONDS: '30',
+      MAX_JOINS_PER_IP_PER_ROUND: '10',
+      STRATUM_ENABLED: 'true',
+      STRATUM_HOST: '127.0.0.1',
+      STRATUM_PORT: '0',
+      STATE_FILE: stateFile,
+    }, { dotenv: false });
+
+    room = new RoomManager({ config, rpc, logger: quiet });
+    await room.pollTip();
+
+    httpServer = createServer({ config, room });
+    await new Promise((r) => httpServer.listen(0, '127.0.0.1', r));
+    const httpPort = httpServer.address().port;
+    const baseUrl = `http://127.0.0.1:${httpPort}`;
+
+    stratum = createStratumServer({ config, room, logger: quiet });
+    const stratumBound = await stratum.start();
+    assert.ok(stratumBound?.port > 0);
+
+    // Phase A: Browser True Solo Mine via HTTP REST (/api/solo -> /api/work -> /api/submit)
+    const soloRes = await fetch(`${baseUrl}/api/solo`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ address: soloAddr }),
+    });
+    assert.equal(soloRes.status, 200);
+    const soloBody = await soloRes.json();
+    assert.equal(soloBody.status, 'solo');
+    assert.ok(soloBody.roomId);
+
+    const workRes = await fetch(`${baseUrl}/api/work?roomId=${encodeURIComponent(soloBody.roomId)}`);
+    assert.equal(workRes.status, 200);
+    const work = await workRes.json();
+    assert.equal(work.outputCount, 2);
+
+    const { nonce, hash } = mineWithPureJsMidstate(work);
+    const subRes = await fetch(`${baseUrl}/api/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jobId: work.jobId,
+        extranonce: work.extranonce,
+        nonce,
+        roomId: soloBody.roomId,
+        address: soloAddr,
+      }),
+    });
+    assert.equal(subRes.status, 200);
+    const subBody = await subRes.json();
+    assert.equal(subBody.accepted, true, JSON.stringify(subBody));
+    assert.equal(subBody.hash, hash);
+
+    const block1 = await rpc.call('getblock', [hash, 2]);
+    assert.ok(block1.confirmations >= 1);
+    assert.ok(block1.tx.some((t) => t.txid === mempoolTxid1), 'mempool tx1 included in REST solo block');
+    const cb1 = block1.tx[0];
+    assert.equal(cb1.vout.length, 2); // 100% solo payout + BIP141 witness commitment
+    assert.equal(
+      BigInt(Math.round(cb1.vout[0].value * 1e8)),
+      BigInt(room.blocksFound[0].totalSats),
+    );
+    assert.equal(cb1.vout[0].scriptPubKey.hex, decodeAddress(soloAddr, 'regtest').scriptPubKeyHex);
+    assert.equal(BigInt(Math.round(cb1.vout[1].value * 1e8)), 0n);
+    assert.ok(cb1.vout[1].scriptPubKey.hex.startsWith('6a24aa21a9ed'));
+
+    const backup1 = join(datadir, 'winning-blocks', `${block1.height}-${hash}.hex`);
+    assert.equal(existsSyncFs(backup1), true, `expected winning block backup at ${backup1}`);
+
+    const stopRes = await fetch(`${baseUrl}/api/solo/stop`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ roomId: soloBody.roomId, address: soloAddr }),
+    });
+    assert.equal(stopRes.status, 200);
+
+    // Phase B: Compiled C++ miner/luckynonce-miner binary (<address>.solo) over real TCP Stratum
+    const minerBin = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'miner', 'luckynonce-miner');
+    assert.equal(existsSyncFs(minerBin), true, `expected compiled C++ miner at ${minerBin}`);
+
+    // Advance tip so bitcoind builds a fresh getblocktemplate including mempoolTxid2
+    await rpc.call('generatetoaddress', [1, minerAddr]);
+    const mempoolTxid2 = await rpc.call('sendtoaddress', [peerAddr, 0.5]);
+    assert.ok(mempoolTxid2);
+    await room.pollTip();
+    assert.ok(room.template.transactions.some((t) => t.txid === mempoolTxid2), 'template includes mempoolTxid2');
+
+    const foundBlockPromise = new Promise((resolveFound, rejectFound) => {
+      const timer = setTimeout(() => rejectFound(new Error('C++ Stratum miner did not find regtest block within 15s')), 15_000);
+      room.once('block', (rec) => {
+        clearTimeout(timer);
+        resolveFound(rec);
+      });
+    });
+
+    minerChild = spawn(minerBin, [
+      '--host', '127.0.0.1',
+      '--port', String(stratumBound.port),
+      '--address', soloAddr,
+      '--worker', 'solo',
+      '--threads', '1',
+      '--no-pin',
+      '--diff', '0.0001',
+    ], { stdio: 'ignore' });
+
+    const rec2 = await foundBlockPromise;
+    try { minerChild.kill('SIGINT'); } catch { /* ignore */ }
+    await new Promise((resExit) => {
+      const tk = setTimeout(() => { try { minerChild.kill('SIGKILL'); } catch {} resExit(); }, 3000);
+      minerChild.once('exit', () => { clearTimeout(tk); resExit(); });
+    });
+
+    assert.equal(rec2.solo, true);
+    assert.equal(rec2.finder, soloAddr);
+
+    const block2 = await rpc.call('getblock', [rec2.hash, 2]);
+    assert.ok(block2.confirmations >= 1);
+    assert.ok(block2.tx.some((t) => t.txid === mempoolTxid2), 'mempool tx2 included in C++ Stratum solo block');
+    const cb2 = block2.tx[0];
+    assert.equal(cb2.vout.length, 2);
+    assert.equal(BigInt(Math.round(cb2.vout[0].value * 1e8)), BigInt(rec2.totalSats));
+    assert.equal(cb2.vout[0].scriptPubKey.hex, decodeAddress(soloAddr, 'regtest').scriptPubKeyHex);
+    assert.equal(BigInt(Math.round(cb2.vout[1].value * 1e8)), 0n);
+    assert.ok(cb2.vout[1].scriptPubKey.hex.startsWith('6a24aa21a9ed'));
+
+    const backup2 = join(datadir, 'winning-blocks', `${rec2.height}-${rec2.hash}.hex`);
+    assert.equal(existsSyncFs(backup2), true, `expected winning block backup at ${backup2}`);
+    assert.ok(readFileSyncFs(backup2, 'utf8').trim().length >= 160);
+  } finally {
+    if (minerChild && minerChild.exitCode === null) {
+      try { minerChild.kill('SIGKILL'); } catch { /* ignore */ }
+    }
+    stratum?.stop();
+    httpServer?.close();
+    room?.stop();
+    try { await rpc.call('stop'); } catch { /* ignore */ }
+    await new Promise((resolveExit) => {
+      const t = setTimeout(() => { child.kill('SIGKILL'); resolveExit(); }, 5000);
+      child.once('exit', () => { clearTimeout(t); resolveExit(); });
     });
     await rm(datadir, { recursive: true, force: true });
   }
