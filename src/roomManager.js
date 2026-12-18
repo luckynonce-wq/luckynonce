@@ -74,6 +74,10 @@ export class RoomManager extends EventEmitter {
     this.blocksFoundTotal = persisted.blocksFoundTotal;
     this.blocksEarnedSats = BigInt(persisted.blocksEarnedSats || '0');
     this.leaderboard = persisted.leaderboard; // top-10 closest verified hashes site-wide (persisted)
+    this.records = {
+      peakGroupHashrate: persisted.records?.peakGroupHashrate || 0,
+      peakSoloHashrate: persisted.records?.peakSoloHashrate || 0,
+    };
     this.hashSamples = [];      // [{t, n}] room-wide reported hashes
     this.mainnetDifficulty = null;
     this.utxoCache = new Map();
@@ -828,12 +832,30 @@ export class RoomManager extends EventEmitter {
       blocksFound: this.blocksFound,
       blocksFoundTotal: this.blocksFoundTotal,
       blocksEarnedSats: this.blocksEarnedSats.toString(),
+      records: this.records,
     }, { logger: this.log });
+  }
+
+  updatePeakRecords({ peakGroupHashrate, peakSoloHashrate } = {}) {
+    let changed = false;
+    const g = Number(peakGroupHashrate);
+    if (Number.isFinite(g) && g > this.records.peakGroupHashrate) {
+      this.records.peakGroupHashrate = Math.round(g);
+      changed = true;
+    }
+    const s = Number(peakSoloHashrate);
+    if (Number.isFinite(s) && s > this.records.peakSoloHashrate) {
+      this.records.peakSoloHashrate = Math.round(s);
+      changed = true;
+    }
+    if (changed) this.persistState();
+    return changed;
   }
 
   recordLeaderboard({ hash, zeros, address, hashrate = 0, height, at }) {
     if (this.leaderboard.some((e) => e.hash === hash)) return false;
     if (this.leaderboard.length >= 10 && hash >= this.leaderboard[9].hash) return false;
+    const prevTopHash = this.leaderboard[0]?.hash || null;
     const cleanRate = Number.isFinite(Number(hashrate)) && Number(hashrate) > 0
       ? Math.round(Math.min(Number(hashrate), MAX_CLIENT_RATE_HPS))
       : 0;
@@ -841,6 +863,9 @@ export class RoomManager extends EventEmitter {
     this.leaderboard.sort((a, b) => (a.hash < b.hash ? -1 : a.hash > b.hash ? 1 : a.at - b.at));
     if (this.leaderboard.length > 10) this.leaderboard.length = 10;
     this.persistState();
+    if (this.leaderboard[0]?.hash === hash && hash !== prevTopHash) {
+      this.emit('closestHash', this.leaderboard[0]);
+    }
     return true;
   }
 

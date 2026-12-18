@@ -20,6 +20,7 @@ import { createMockRpc } from './mockRpc.js';
 import { RoomManager, JoinError } from './roomManager.js';
 import { createPriceFeed } from './priceFeed.js';
 import { createStratumServer } from './stratum.js';
+import { createXBot } from './xBot.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const STATIC_DIRS = { '/shared/': join(ROOT, 'shared'), '/': join(ROOT, 'public') };
@@ -269,6 +270,8 @@ if (isMain) {
   }
   const priceFeed = createPriceFeed();
   priceFeed.start();
+  const xBot = createXBot({ config, room });
+  xBot.start();
   const server = createServer({ config, room, priceFeed });
   server.listen(config.port, config.host, () => {
     console.log(`LuckyNonce listening on http://${config.host}:${config.port}`);
@@ -276,13 +279,15 @@ if (isMain) {
     console.log(`  fee=0% capacity=${config.roomCapacity} round=${config.roundSeconds}s lobby=${config.lobbySeconds}s`);
     const sBound = stratum?.address();
     if (sBound) console.log(`  stratum=stratum+tcp://${sBound.address}:${sBound.port} (AsicBoost + VarDiff)`);
+    const xb = xBot.status();
+    if (xb.active) console.log(`  xbot=${xb.dryRun ? 'dry-run' : 'enabled'} (chain=${xb.allowedChain})`);
     const loadedSummary = (room.leaderboard.length || room.blocksFoundTotal)
       ? ` (loaded ${room.leaderboard.length} closest, ${room.blocksFoundTotal} blocks)`
       : '';
     console.log(`  state=${config.stateFile || 'memory-only'}${loadedSummary}`);
     if (config.network === 'mainnet') console.log('  !!! MAINNET MODE: real bitcoin. 0% site fee (100% split among miners). !!!');
   });
-  const shutdown = () => { stratum?.stop(); priceFeed.stop(); room.stop(); server.close(); process.exit(0); };
+  const shutdown = () => { xBot.stop(); stratum?.stop(); priceFeed.stop(); room.stop(); server.close(); process.exit(0); };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
 }

@@ -69,8 +69,17 @@ function sanitizeBlocksFound(raw) {
   return out;
 }
 
+function sanitizeRecords(raw) {
+  const cleanRate = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.round(Number(v)) : 0);
+  if (!raw || typeof raw !== 'object') return { peakGroupHashrate: 0, peakSoloHashrate: 0 };
+  return {
+    peakGroupHashrate: cleanRate(raw.peakGroupHashrate),
+    peakSoloHashrate: cleanRate(raw.peakSoloHashrate),
+  };
+}
+
 export function loadPersistedState(filePath, { network = null, logger = console } = {}) {
-  const empty = { leaderboard: [], blocksFound: [], blocksFoundTotal: 0, blocksEarnedSats: '0' };
+  const empty = { leaderboard: [], blocksFound: [], blocksFoundTotal: 0, blocksEarnedSats: '0', records: { peakGroupHashrate: 0, peakSoloHashrate: 0 } };
   if (!filePath || !existsSync(filePath)) return empty;
   try {
     const parsed = JSON.parse(readFileSync(filePath, 'utf8'));
@@ -89,7 +98,8 @@ export function loadPersistedState(filePath, { network = null, logger = console 
     const blocksEarnedSats = SATS_RE.test(rawEarned) && BigInt(rawEarned) >= sumSats
       ? rawEarned
       : sumSats.toString();
-    return { leaderboard, blocksFound, blocksFoundTotal, blocksEarnedSats };
+    const records = sanitizeRecords(parsed.records);
+    return { leaderboard, blocksFound, blocksFoundTotal, blocksEarnedSats, records };
   } catch (err) {
     logger?.warn?.(`[persistence] failed to load ${filePath}: ${err.message}`);
     return empty;
@@ -98,7 +108,7 @@ export function loadPersistedState(filePath, { network = null, logger = console 
 
 export function savePersistedState(
   filePath,
-  { network, updatedAt, leaderboard, blocksFound, blocksFoundTotal, blocksEarnedSats },
+  { network, updatedAt, leaderboard, blocksFound, blocksFoundTotal, blocksEarnedSats, records },
   { logger = console } = {},
 ) {
   if (!filePath) return false;
@@ -119,6 +129,7 @@ export function savePersistedState(
       blocksEarnedSats: blocksEarnedSats !== undefined && blocksEarnedSats !== null && SATS_RE.test(String(blocksEarnedSats))
         ? String(blocksEarnedSats)
         : sumSats.toString(),
+      records: sanitizeRecords(records),
     };
     writeFileSync(tmpPath, JSON.stringify(payload, null, 2) + '\n', 'utf8');
     renameSync(tmpPath, filePath);
