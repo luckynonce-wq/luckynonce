@@ -5,7 +5,7 @@
  * logic always stays fresh when online, while strictly bypassing /api/* routes
  * (SSE /api/events, /api/work, /api/submit, /api/progress, etc.).
  */
-const CACHE_NAME = 'luckynonce-shell-v19';
+const CACHE_NAME = 'luckynonce-shell-v20';
 const APP_SHELL = [
   '/',
   '/css/style.css',
