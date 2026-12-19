@@ -43,7 +43,7 @@ const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
-  'Content-Security-Policy': "default-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; worker-src 'self'",
+  'Content-Security-Policy': "default-src 'self'; connect-src 'self'; img-src 'self' data: https://peerpush.com; style-src 'self'; script-src 'self'; worker-src 'self'",
 };
 
 /** Token-bucket rate limiter keyed by ip+bucket with continuous per-minute refill. */

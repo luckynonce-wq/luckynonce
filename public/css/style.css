@@ -1293,6 +1293,24 @@ summary.section-summary::-webkit-details-marker {
   outline: 2px solid var(--fg);
   outline-offset: 2px;
 }
+.footer-badges {
+  margin-top: 12px;
+  display: flex;
+  justify-content: center;
+}
+.peerpush-badge {
+  display: inline-block;
+  line-height: 0;
+}
+.peerpush-badge img {
+  width: 230px;
+  height: auto;
+  display: block;
+}
+.peerpush-badge:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 3px;
+}
 
 /* Toast Notifications */
 .toast-region {
