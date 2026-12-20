@@ -5,6 +5,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { NETWORKS } from '../shared/address.js';
+import { getPublicKey, normalizePrivateKeyHex } from './nostr/bip340.js';
 
 function loadDotEnv(path = resolve(process.cwd(), '.env')) {
   if (!existsSync(path)) return;
@@ -135,5 +136,53 @@ export function loadConfig(env = process.env, { dotenv = true } = {}) {
       peakCooldownMs: Math.max(0, int(env.TELEGRAM_BOT_PEAK_COOLDOWN_MINUTES, 120)) * 60_000,
       maxDailyPosts: Math.max(1, int(env.TELEGRAM_BOT_MAX_DAILY_POSTS, 10)),
     },
+    blueskyBot: {
+      enabled: bool(env.BLUESKY_BOT_ENABLED, false),
+      dryRun: bool(env.BLUESKY_BOT_DRY_RUN, false),
+      allowedChain: (env.BLUESKY_BOT_ALLOWED_CHAIN || 'mainnet').toLowerCase(),
+      service: (env.BLUESKY_SERVICE?.trim() || 'https://bsky.social').replace(/\/+$/, ''),
+      identifier: env.BLUESKY_IDENTIFIER?.trim() || '',
+      appPassword: env.BLUESKY_APP_PASSWORD?.trim() || '',
+      did: env.BLUESKY_DID?.trim() || '',
+      siteUrl: env.BLUESKY_BOT_SITE_URL?.trim() || 'https://luckynonce.com',
+      stratumHost: env.STRATUM_PUBLIC_HOST?.trim() || 'luckynonce.com',
+      stratumPort,
+      minClosestBits: int(env.BLUESKY_BOT_MIN_CLOSEST_BITS, 32),
+      minHashrateHps: Math.max(1, Number(env.BLUESKY_BOT_MIN_HASHRATE_HPS) || 100_000_000),
+      peakJumpRatio: Math.max(1.01, Number(env.BLUESKY_BOT_PEAK_JUMP_RATIO) || 1.2),
+      sustainMs: Math.max(0, int(env.BLUESKY_BOT_SUSTAIN_SECONDS, 20)) * 1000,
+      closestDebounceMs: Math.max(0, int(env.BLUESKY_BOT_CLOSEST_DEBOUNCE_SECONDS, 60)) * 1000,
+      closestCooldownMs: Math.max(0, int(env.BLUESKY_BOT_CLOSEST_COOLDOWN_MINUTES, 60)) * 60_000,
+      peakCooldownMs: Math.max(0, int(env.BLUESKY_BOT_PEAK_COOLDOWN_MINUTES, 120)) * 60_000,
+      maxDailyPosts: Math.max(1, int(env.BLUESKY_BOT_MAX_DAILY_POSTS, 10)),
+    },
+    nostrBot: (() => {
+      const privHex = normalizePrivateKeyHex(env.NOSTR_PRIVATE_KEY || '');
+      const envPub = env.NOSTR_PUBKEY?.trim().toLowerCase() || '';
+      const pubkey = privHex ? getPublicKey(privHex) : (/^[0-9a-f]{64}$/.test(envPub) ? envPub : '');
+      const relaysRaw = env.NOSTR_RELAYS?.trim() || '';
+      const relays = relaysRaw
+        ? relaysRaw.split(',').map((r) => r.trim()).filter(Boolean)
+        : ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.primal.net', 'wss://relay.snort.social'];
+      return {
+        enabled: bool(env.NOSTR_BOT_ENABLED, false),
+        dryRun: bool(env.NOSTR_BOT_DRY_RUN, false),
+        allowedChain: (env.NOSTR_BOT_ALLOWED_CHAIN || 'mainnet').toLowerCase(),
+        privateKey: env.NOSTR_PRIVATE_KEY?.trim() || '',
+        pubkey,
+        relays,
+        siteUrl: env.NOSTR_BOT_SITE_URL?.trim() || 'https://luckynonce.com',
+        stratumHost: env.STRATUM_PUBLIC_HOST?.trim() || 'luckynonce.com',
+        stratumPort,
+        minClosestBits: int(env.NOSTR_BOT_MIN_CLOSEST_BITS, 32),
+        minHashrateHps: Math.max(1, Number(env.NOSTR_BOT_MIN_HASHRATE_HPS) || 100_000_000),
+        peakJumpRatio: Math.max(1.01, Number(env.NOSTR_BOT_PEAK_JUMP_RATIO) || 1.2),
+        sustainMs: Math.max(0, int(env.NOSTR_BOT_SUSTAIN_SECONDS, 20)) * 1000,
+        closestDebounceMs: Math.max(0, int(env.NOSTR_BOT_CLOSEST_DEBOUNCE_SECONDS, 60)) * 1000,
+        closestCooldownMs: Math.max(0, int(env.NOSTR_BOT_CLOSEST_COOLDOWN_MINUTES, 60)) * 60_000,
+        peakCooldownMs: Math.max(0, int(env.NOSTR_BOT_PEAK_COOLDOWN_MINUTES, 120)) * 60_000,
+        maxDailyPosts: Math.max(1, int(env.NOSTR_BOT_MAX_DAILY_POSTS, 10)),
+      };
+    })(),
   };
 }

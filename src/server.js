@@ -22,6 +22,8 @@ import { createPriceFeed } from './priceFeed.js';
 import { createStratumServer } from './stratum.js';
 import { createXBot } from './xBot.js';
 import { createTelegramBot } from './telegramBot.js';
+import { createBlueskyBot } from './blueskyBot.js';
+import { createNostrBot } from './nostrBot.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const STATIC_DIRS = { '/shared/': join(ROOT, 'shared'), '/': join(ROOT, 'public') };
@@ -226,6 +228,32 @@ export function createServer({ config, room, priceFeed = null }) {
 
       if (url.pathname.startsWith('/api/')) return sendJson(res, 404, { error: 'Not found' });
 
+      if (req.method === 'GET' && url.pathname === '/.well-known/nostr.json' && config.nostrBot?.pubkey) {
+        const pubkey = config.nostrBot.pubkey;
+        const body = JSON.stringify({
+          names: { _: pubkey, luckynonce: pubkey },
+          relays: { [pubkey]: config.nostrBot.relays || [] },
+        });
+        res.writeHead(200, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Access-Control-Allow-Origin': '*',
+          'Cache-Control': 'public, max-age=300',
+          ...SECURITY_HEADERS,
+        });
+        res.end(body);
+        return;
+      }
+
+      if (req.method === 'GET' && url.pathname === '/.well-known/atproto-did' && config.blueskyBot?.did) {
+        res.writeHead(200, {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Cache-Control': 'public, max-age=300',
+          ...SECURITY_HEADERS,
+        });
+        res.end(config.blueskyBot.did);
+        return;
+      }
+
       if (req.method === 'GET' && url.pathname === '/LICENSE') {
         const body = await readFile(join(ROOT, 'LICENSE'));
         res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache', ...SECURITY_HEADERS });
@@ -275,6 +303,10 @@ if (isMain) {
   xBot.start();
   const telegramBot = createTelegramBot({ config, room });
   telegramBot.start();
+  const blueskyBot = createBlueskyBot({ config, room });
+  blueskyBot.start();
+  const nostrBot = createNostrBot({ config, room });
+  nostrBot.start();
   const server = createServer({ config, room, priceFeed });
   server.listen(config.port, config.host, () => {
     console.log(`LuckyNonce listening on http://${config.host}:${config.port}`);
@@ -286,13 +318,17 @@ if (isMain) {
     if (xb.active) console.log(`  xbot=${xb.dryRun ? 'dry-run' : 'enabled'} (${xb.authMode}, chain=${xb.allowedChain})`);
     const tb = telegramBot.status();
     if (tb.active) console.log(`  telegram=${tb.dryRun ? 'dry-run' : 'enabled'} (chat=${tb.chatId || 'unset'}, chain=${tb.allowedChain})`);
+    const bb = blueskyBot.status();
+    if (bb.active) console.log(`  bluesky=${bb.dryRun ? 'dry-run' : 'enabled'} (id=${bb.identifier || 'unset'}, chain=${bb.allowedChain})`);
+    const nb = nostrBot.status();
+    if (nb.active) console.log(`  nostr=${nb.dryRun ? 'dry-run' : 'enabled'} (npub=${nb.npub || 'unset'}, relays=${nb.relays.length}, chain=${nb.allowedChain})`);
     const loadedSummary = (room.leaderboard.length || room.blocksFoundTotal)
       ? ` (loaded ${room.leaderboard.length} closest, ${room.blocksFoundTotal} blocks)`
       : '';
     console.log(`  state=${config.stateFile || 'memory-only'}${loadedSummary}`);
     if (config.network === 'mainnet') console.log('  !!! MAINNET MODE: real bitcoin. 0% site fee (100% split among miners). !!!');
   });
-  const shutdown = () => { telegramBot.stop(); xBot.stop(); stratum?.stop(); priceFeed.stop(); room.stop(); server.close(); process.exit(0); };
+  const shutdown = () => { nostrBot.stop(); blueskyBot.stop(); telegramBot.stop(); xBot.stop(); stratum?.stop(); priceFeed.stop(); room.stop(); server.close(); process.exit(0); };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
 }
