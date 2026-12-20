@@ -451,3 +451,52 @@ test('xBot supports OAuth 2.0 Bearer auth, auto-refresh on 401, rotation persist
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('xBot persists peak records only after tweet succeeds and reads participants count', async () => {
+  let clock = 1_700_000_000_000;
+  let shouldFail = true;
+  const posted = [];
+  const room = new MockRoom();
+  const bot = createXBot({
+    config: makeConfig({
+      X_BOT_SUSTAIN_SECONDS: '20',
+      X_BOT_PEAK_COOLDOWN_MINUTES: '120',
+      X_BOT_MIN_HASHRATE_HPS: '100000000',
+    }),
+    room,
+    now: () => clock,
+    fetchImpl: async (_url, opts) => {
+      if (shouldFail) {
+        return new Response('unauthorized', { status: 401 });
+      }
+      posted.push(JSON.parse(opts.body).text);
+      return new Response('{}', { status: 201 });
+    },
+    logger: quiet,
+  });
+  bot.start();
+
+  // Candidate shaped like roomManager.topRoomHashrates(): uses `participants`, not `miners`
+  room._groupTop = [{ hashrate: 300_000_000, participants: 4, roomNumber: 1 }];
+  bot.checkPeaks();
+  clock += 21_000;
+  bot.checkPeaks();
+  await bot.flush();
+
+  // Failed post must NOT advance persisted peakGroupHashrate
+  assert.equal(posted.length, 0);
+  assert.equal(room.records.peakGroupHashrate, 0);
+
+  // After cooldown elapses and API recovers, post succeeds, records update, and tweet includes "4 miners"
+  shouldFail = false;
+  clock += 121 * 60_000;
+  bot.checkPeaks();
+  clock += 21_000;
+  bot.checkPeaks();
+  await bot.flush();
+
+  assert.equal(posted.length, 1);
+  assert.match(posted[0], /4 miners/);
+  assert.equal(room.records.peakGroupHashrate, 300_000_000);
+  bot.stop();
+});

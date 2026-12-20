@@ -359,10 +359,17 @@ export function createXBot({
     return { ok: false };
   }
 
-  function enqueuePost(text, opts) {
-    postChain = postChain.then(() => sendTweet(text, opts)).catch((err) => {
-      logger?.warn?.(`[xbot] queue error: ${err.message}`);
-    });
+  function enqueuePost(text, opts = {}) {
+    const { onSuccess, ...sendOpts } = opts;
+    postChain = postChain
+      .then(async () => {
+        const result = await sendTweet(text, sendOpts);
+        if (result?.ok) onSuccess?.(result);
+        return result;
+      })
+      .catch((err) => {
+        logger?.warn?.(`[xbot] queue error: ${err.message}`);
+      });
     return postChain;
   }
 
@@ -429,23 +436,27 @@ export function createXBot({
     lastPeakAt[kind] = t;
     nonBlockPostTimes.push(t);
 
-    if (kind === 'group') {
-      room.updatePeakRecords?.({ peakGroupHashrate: best.hashrate });
-    } else {
-      room.updatePeakRecords?.({ peakSoloHashrate: best.hashrate });
-    }
-
     const text = formatPeakHashrateTweet({
       kind,
       hashrate: best.hashrate,
-      miners: best.miners || 1,
+      miners: best.participants ?? best.miners ?? 1,
       roomNumber: best.roomNumber ?? null,
       address: best.address ?? null,
       siteUrl: xCfg.siteUrl,
       stratumHost: xCfg.stratumHost,
       stratumPort: xCfg.stratumPort || 3333,
     });
-    enqueuePost(text, { retries: 0, tag: `peak-${kind}` });
+    enqueuePost(text, {
+      retries: 0,
+      tag: `peak-${kind}`,
+      onSuccess: () => {
+        if (kind === 'group') {
+          room.updatePeakRecords?.({ peakGroupHashrate: best.hashrate });
+        } else {
+          room.updatePeakRecords?.({ peakSoloHashrate: best.hashrate });
+        }
+      },
+    });
   }
 
   function checkPeaks() {
