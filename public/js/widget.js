@@ -27,13 +27,13 @@ export function initMiniWidget({
   announce,
   onBlocked,
 } = {}) {
-  if (!button) return { update() {}, isOpen: () => false, close() {} };
+  if (!button) return { update() {}, flashBlock() {}, isOpen: () => false, close() {} };
 
   const hasDocPiP = 'documentPictureInPicture' in window;
   const isCoarsePointer = window.matchMedia?.('(pointer: coarse)').matches;
   if (!hasDocPiP && isCoarsePointer) {
     button.hidden = true;
-    return { update() {}, isOpen: () => false, close() {} };
+    return { update() {}, flashBlock() {}, isOpen: () => false, close() {} };
   }
   button.hidden = false;
 
@@ -42,6 +42,8 @@ export function initMiniWidget({
   let lastRenderAt = 0;
   let trailingTimer = null;
   let pendingSnapshot = null;
+  let flashTimer = null;
+  let flashCleanup = null;
 
   function setButtonState(open) {
     button.setAttribute('aria-pressed', open ? 'true' : 'false');
@@ -107,10 +109,35 @@ export function initMiniWidget({
   function cleanup() {
     clearTimeout(trailingTimer);
     trailingTimer = null;
+    if (flashCleanup) {
+      flashCleanup();
+    } else {
+      clearTimeout(flashTimer);
+      flashTimer = null;
+    }
     pendingSnapshot = null;
     pipWin = null;
     refs = null;
     setButtonState(false);
+  }
+
+  function flashBlock() {
+    const target = pipWin && !pipWin.closed ? pipWin.document?.body : null;
+    if (!target) return;
+    if (flashCleanup) flashCleanup();
+    void target.offsetWidth;
+    target.classList.add('flash-block');
+    const done = (e) => {
+      if (e && e.target !== target && e.animationName !== 'block-found-flash-overlay') return;
+      clearTimeout(flashTimer);
+      flashTimer = null;
+      target.classList.remove('flash-block');
+      target.removeEventListener?.('animationend', done);
+      if (flashCleanup === done) flashCleanup = null;
+    };
+    flashCleanup = done;
+    target.addEventListener?.('animationend', done);
+    flashTimer = setTimeout(() => done(), 5800);
   }
 
   function close() {
@@ -298,6 +325,7 @@ export function initMiniWidget({
 
   return {
     update,
+    flashBlock,
     isOpen: () => Boolean(pipWin && !pipWin.closed),
     close,
   };

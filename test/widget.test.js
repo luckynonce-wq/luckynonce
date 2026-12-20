@@ -14,6 +14,7 @@ function createStubElement(tagName) {
     type: '',
     disabled: false,
     checked: false,
+    offsetWidth: 0,
     set className(val) {
       classes.clear();
       for (const c of String(val || '').split(/\s+/).filter(Boolean)) classes.add(c);
@@ -42,8 +43,14 @@ function createStubElement(tagName) {
       if (!listeners.has(ev)) listeners.set(ev, []);
       listeners.get(ev).push(fn);
     },
-    dispatch: (ev) => {
-      for (const fn of listeners.get(ev) || []) fn({ type: ev, target: el });
+    removeEventListener: (ev, fn) => {
+      const list = listeners.get(ev);
+      if (!list) return;
+      const idx = list.indexOf(fn);
+      if (idx !== -1) list.splice(idx, 1);
+    },
+    dispatch: (ev, payload = {}) => {
+      for (const fn of [...(listeners.get(ev) || [])]) fn({ type: ev, target: el, ...payload });
     },
   };
   return el;
@@ -189,6 +196,64 @@ test('mini-widget splits MODE into SHARED and SOLO buttons and syncs snapshots',
     assert.equal(oddsLbl.textContent, 'ROOM ODDS');
     assert.equal(timerInline.textContent, '00:42');
     assert.equal(mineBtn.textContent, 'JOIN');
+  } finally {
+    globalThis.window = prevWindow;
+    globalThis.location = prevLocation;
+    globalThis.performance = prevPerf;
+  }
+});
+
+test('mini-widget flashBlock toggles flash-block overlay on body and cleans up on animationend or close', async () => {
+  const prevWindow = globalThis.window;
+  const prevLocation = globalThis.location;
+  const prevPerf = globalThis.performance;
+
+  const pipDoc = {
+    title: '',
+    head: createStubElement('head'),
+    body: createStubElement('body'),
+    createElement: (tag) => createStubElement(tag),
+  };
+  const pipWin = {
+    closed: false,
+    document: pipDoc,
+    addEventListener: () => {},
+    focus: () => {},
+    close: () => { pipWin.closed = true; },
+  };
+  globalThis.window = {
+    documentPictureInPicture: { requestWindow: async () => pipWin },
+    matchMedia: () => ({ matches: false }),
+    addEventListener: () => {},
+  };
+  globalThis.location = { href: 'https://luckynonce.com/' };
+  globalThis.performance = { now: () => 1000 };
+
+  try {
+    const widgetBtn = createStubElement('button');
+    const widget = initMiniWidget({ button: widgetBtn, getSnapshot: () => ({}) });
+
+    // Safe no-op when closed
+    widget.flashBlock();
+    assert.equal(pipDoc.body.classList.contains('flash-block'), false);
+
+    // Open widget and trigger flash
+    widgetBtn.dispatch('click');
+    await new Promise((r) => setImmediate(r));
+    assert.equal(widget.isOpen(), true);
+
+    widget.flashBlock();
+    assert.equal(pipDoc.body.classList.contains('flash-block'), true);
+
+    // animationend clears flash-block
+    pipDoc.body.dispatch('animationend', { animationName: 'block-found-flash-overlay' });
+    assert.equal(pipDoc.body.classList.contains('flash-block'), false);
+
+    // Re-trigger and close cleans up immediately
+    widget.flashBlock();
+    assert.equal(pipDoc.body.classList.contains('flash-block'), true);
+    widget.close();
+    assert.equal(pipDoc.body.classList.contains('flash-block'), false);
   } finally {
     globalThis.window = prevWindow;
     globalThis.location = prevLocation;

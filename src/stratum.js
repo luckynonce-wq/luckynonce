@@ -103,6 +103,20 @@ export function createStratumServer({ config, room, logger = console }) {
     sendJsonLine(s.socket, { id: null, method: 'mining.set_difficulty', params: [diff] });
   }
 
+  function syncJobDifficulties(s, nextDiff) {
+    for (const entry of s.jobs.values()) {
+      const netCap = entry?.job ? Math.max(minDiff, targetToDifficulty(entry.job.target)) : 1e12;
+      const eff = Math.max(minDiff, Math.min(nextDiff, netCap));
+      const prevFloor = Math.min(
+        entry.prevDifficulty || entry.difficulty || eff,
+        entry.difficulty || eff,
+        eff,
+      );
+      entry.prevDifficulty = prevFloor;
+      entry.difficulty = eff;
+    }
+  }
+
   function syncSessionPresence(s, now = Date.now()) {
     if (!s.authorized) return;
     const ar = s.solo
@@ -210,6 +224,7 @@ export function createStratumServer({ config, room, logger = console }) {
     if (Math.abs(rounded - s.difficulty) / Math.max(minDiff, s.difficulty) >= 0.25) {
       s.prevDifficulty = s.difficulty;
       s.difficulty = rounded;
+      syncJobDifficulties(s, rounded);
       notifyDifficulty(s, rounded);
     }
   }
@@ -297,9 +312,11 @@ export function createStratumServer({ config, room, logger = console }) {
     if (method === 'mining.suggest_difficulty') {
       const suggested = Number(params[0]);
       if (Number.isFinite(suggested) && suggested > 0) {
-        s.prevDifficulty = s.difficulty;
-        s.difficulty = Math.max(minDiff, Math.min(1e12, suggested));
+        const clamped = Math.max(minDiff, Math.min(1e12, suggested));
+        s.prevDifficulty = Math.min(s.difficulty, clamped);
+        s.difficulty = clamped;
         s.difficultyInitialized = true;
+        syncJobDifficulties(s, s.difficulty);
         notifyDifficulty(s, s.difficulty);
       }
       sendJsonLine(s.socket, { id, result: true, error: null });

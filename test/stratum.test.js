@@ -4,7 +4,7 @@ import net from 'node:net';
 import { loadConfig } from '../src/config.js';
 import { createMockRpc } from '../src/mockRpc.js';
 import { RoomManager } from '../src/roomManager.js';
-import { createStratumServer, computeWindowHashrate } from '../src/stratum.js';
+import { createStratumServer, computeWindowHashrate, diffToTarget } from '../src/stratum.js';
 import { buildCoinbase, coinbaseParts, computeWitnessCommitment } from '../src/bitcoin/coinbase.js';
 import { prevHashForStratum, VERSION_ROLLING_MASK } from '../src/bitcoin/job.js';
 import { serializeHeader, headerHash, bitsToTarget, meetsTarget } from '../src/bitcoin/header.js';
@@ -414,6 +414,75 @@ test('Stratum worker tagged <address>.solo enters true solo mode and mines 100% 
     assert.equal(room.blocksFound[0].solo, true);
     assert.equal(room.blocksFound[0].finder, minerAddr);
     assert.equal(room.blocksFound[0].payouts.length, 1);
+  } finally {
+    client.close();
+    stratum.stop();
+    room.stop();
+  }
+});
+
+test('mining.suggest_difficulty updates already-pushed job target so shares are not falsely rejected', async () => {
+  let clock = 1_700_000_000_000;
+  const config = loadConfig({
+    BITCOIN_NETWORK: 'regtest',
+    BITCOIN_RPC_MOCK: 'true',
+    ROOM_CAPACITY: '5',
+    ROUND_SECONDS: '600',
+    LOBBY_SECONDS: '30',
+    STRATUM_ENABLED: 'true',
+    STRATUM_HOST: '127.0.0.1',
+    STRATUM_PORT: '0',
+    STRATUM_START_DIFF: '1',
+    STATE_FILE: 'none',
+  }, { dotenv: false });
+
+  const rpc = createMockRpc({ bits: '1d00ffff' });
+  const room = new RoomManager({ config, rpc, now: () => clock, logger: quiet });
+  await room.pollTip();
+  const stratum = createStratumServer({ config, room, logger: quiet });
+  room.setStratumProvider(() => stratum.status());
+  const bound = await stratum.start();
+  const client = stratumClient(bound.port);
+
+  try {
+    const subRes = await client.call('mining.subscribe', ['luckynonce-cpp/1.0']);
+    const extranonce1 = subRes.result[1];
+    const minerAddr = 'bcrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kygt080';
+    const authRes = await client.call('mining.authorize', [`${minerAddr}.cpp1`, 'x']);
+    assert.equal(authRes.result, true);
+
+    const notify = await client.waitNotify((m) => m.method === 'mining.notify');
+    const [jobId, prevhash, coinb1, coinb2, merkleBranch, versionHex, nbitsHex, ntimeHex] = notify.params;
+
+    const lowerDiff = 1e-7;
+    const suggestRes = await client.call('mining.suggest_difficulty', [lowerDiff]);
+    assert.equal(suggestRes.result, true);
+    await client.waitNotify((m) => m.method === 'mining.set_difficulty' && m.params[0] === lowerDiff);
+
+    const cbRaw = Buffer.from(coinb1 + extranonce1 + '00000001' + coinb2, 'hex');
+    const spHex = prevhash.match(/.{8}/g).map((w) => Buffer.from(w, 'hex').reverse());
+    const prevDisplayHex = Buffer.from(Buffer.concat(spHex)).reverse().toString('hex');
+    let merkle = sha256d(cbRaw);
+    for (const branchHex of merkleBranch) merkle = sha256d(Buffer.concat([merkle, Buffer.from(branchHex, 'hex')]));
+    const lowTarget = diffToTarget(lowerDiff);
+    const startTarget = diffToTarget(1);
+    const version = Number.parseInt(versionHex, 16) | 0;
+    const ntime = Number.parseInt(ntimeHex, 16) >>> 0;
+
+    let shareNonceHex = null;
+    for (let nonce = 0; nonce < 50_000; nonce++) {
+      const h = serializeHeader({ version, prevHash: prevDisplayHex, merkleRoot: merkle, time: ntime, bits: nbitsHex, nonce });
+      const digest = headerHash(h);
+      if (meetsTarget(digest, lowTarget) && !meetsTarget(digest, startTarget)) {
+        shareNonceHex = nonce.toString(16).padStart(8, '0');
+        break;
+      }
+    }
+    assert.ok(shareNonceHex, 'Found nonce meeting lowered diff 1e-7 but not diff 1');
+
+    const submitRes = await client.call('mining.submit', [`${minerAddr}.cpp1`, jobId, '00000001', ntimeHex, shareNonceHex]);
+    assert.equal(submitRes.result, true);
+    assert.equal(submitRes.error, null);
   } finally {
     client.close();
     stratum.stop();

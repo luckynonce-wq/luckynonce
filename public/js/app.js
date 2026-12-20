@@ -1398,6 +1398,7 @@ let lastFlashedBlockKey = null;
 let blockFlashTimer = null;
 let blockFlashCleanup = null;
 function flashMyBlocksRow() {
+  miniWidget?.flashBlock?.();
   const target = els.myBlocksRow;
   if (!target) return;
   if (blockFlashCleanup) blockFlashCleanup();
