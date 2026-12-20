@@ -21,6 +21,7 @@ import { RoomManager, JoinError } from './roomManager.js';
 import { createPriceFeed } from './priceFeed.js';
 import { createStratumServer } from './stratum.js';
 import { createXBot } from './xBot.js';
+import { createTelegramBot } from './telegramBot.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const STATIC_DIRS = { '/shared/': join(ROOT, 'shared'), '/': join(ROOT, 'public') };
@@ -272,6 +273,8 @@ if (isMain) {
   priceFeed.start();
   const xBot = createXBot({ config, room });
   xBot.start();
+  const telegramBot = createTelegramBot({ config, room });
+  telegramBot.start();
   const server = createServer({ config, room, priceFeed });
   server.listen(config.port, config.host, () => {
     console.log(`LuckyNonce listening on http://${config.host}:${config.port}`);
@@ -281,13 +284,15 @@ if (isMain) {
     if (sBound) console.log(`  stratum=stratum+tcp://${sBound.address}:${sBound.port} (AsicBoost + VarDiff)`);
     const xb = xBot.status();
     if (xb.active) console.log(`  xbot=${xb.dryRun ? 'dry-run' : 'enabled'} (${xb.authMode}, chain=${xb.allowedChain})`);
+    const tb = telegramBot.status();
+    if (tb.active) console.log(`  telegram=${tb.dryRun ? 'dry-run' : 'enabled'} (chat=${tb.chatId || 'unset'}, chain=${tb.allowedChain})`);
     const loadedSummary = (room.leaderboard.length || room.blocksFoundTotal)
       ? ` (loaded ${room.leaderboard.length} closest, ${room.blocksFoundTotal} blocks)`
       : '';
     console.log(`  state=${config.stateFile || 'memory-only'}${loadedSummary}`);
     if (config.network === 'mainnet') console.log('  !!! MAINNET MODE: real bitcoin. 0% site fee (100% split among miners). !!!');
   });
-  const shutdown = () => { xBot.stop(); stratum?.stop(); priceFeed.stop(); room.stop(); server.close(); process.exit(0); };
+  const shutdown = () => { telegramBot.stop(); xBot.stop(); stratum?.stop(); priceFeed.stop(); room.stop(); server.close(); process.exit(0); };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
 }

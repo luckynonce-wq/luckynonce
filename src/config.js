@@ -117,5 +117,23 @@ export function loadConfig(env = process.env, { dotenv = true } = {}) {
       peakCooldownMs: Math.max(0, int(env.X_BOT_PEAK_COOLDOWN_MINUTES, 120)) * 60_000,
       maxDailyPosts: Math.max(1, int(env.X_BOT_MAX_DAILY_POSTS, 10)),
     },
+    telegramBot: {
+      enabled: bool(env.TELEGRAM_BOT_ENABLED, false),
+      dryRun: bool(env.TELEGRAM_BOT_DRY_RUN, false),
+      allowedChain: (env.TELEGRAM_BOT_ALLOWED_CHAIN || 'mainnet').toLowerCase(),
+      botToken: env.TELEGRAM_BOT_TOKEN?.trim() || '',
+      chatId: env.TELEGRAM_CHAT_ID?.trim() || '',
+      siteUrl: env.TELEGRAM_BOT_SITE_URL?.trim() || 'https://luckynonce.com',
+      stratumHost: env.STRATUM_PUBLIC_HOST?.trim() || 'luckynonce.com',
+      stratumPort,
+      minClosestBits: int(env.TELEGRAM_BOT_MIN_CLOSEST_BITS, 32),
+      minHashrateHps: Math.max(1, Number(env.TELEGRAM_BOT_MIN_HASHRATE_HPS) || 100_000_000),
+      peakJumpRatio: Math.max(1.01, Number(env.TELEGRAM_BOT_PEAK_JUMP_RATIO) || 1.2),
+      sustainMs: Math.max(0, int(env.TELEGRAM_BOT_SUSTAIN_SECONDS, 20)) * 1000,
+      closestDebounceMs: Math.max(0, int(env.TELEGRAM_BOT_CLOSEST_DEBOUNCE_SECONDS, 60)) * 1000,
+      closestCooldownMs: Math.max(0, int(env.TELEGRAM_BOT_CLOSEST_COOLDOWN_MINUTES, 60)) * 60_000,
+      peakCooldownMs: Math.max(0, int(env.TELEGRAM_BOT_PEAK_COOLDOWN_MINUTES, 120)) * 60_000,
+      maxDailyPosts: Math.max(1, int(env.TELEGRAM_BOT_MAX_DAILY_POSTS, 10)),
+    },
   };
 }
