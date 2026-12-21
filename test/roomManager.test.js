@@ -787,4 +787,57 @@ test('tipUpdatedAt initializes from block header time, updates on tip move and f
   assert.equal(room.publicState().network.tipUpdatedAt, 1_700_000_075_000);
 });
 
+test('shared room only fetches new mempool templates on tip update or found block (no 60s refresh or same-tip rollover refetch)', async () => {
+  const { room, rpc, config, advance } = setup();
+  assert.equal(config.templateRefreshSeconds, 0);
+
+  let gbtCalls = 0;
+  const origGbt = rpc.getBlockTemplate.bind(rpc);
+  rpc.getBlockTemplate = async () => {
+    gbtCalls += 1;
+    return origGbt();
+  };
+
+  await room.pollTip();
+  assert.equal(gbtCalls, 1);
+
+  await room.join(addr(0), 'a');
+  await room.join(addr(1), 'b');
+  advance(30_000);
+  await room.tick(); // lock Round 1 on existing tip template
+  assert.equal(gbtCalls, 1);
+  const jobId1 = room.activeRooms[0].job.id;
+
+  // Advancing past 60s and 180s must NOT refetch template or replace job
+  advance(65_000);
+  await room.tick();
+  advance(180_000);
+  await room.tick();
+  assert.equal(gbtCalls, 1);
+  assert.equal(room.activeRooms[0].job.id, jobId1);
+
+  // Rolling over into Round 2 on the same tip must reuse existing template
+  await room.join(addr(0), 'a');
+  advance(600_000);
+  await room.tick();
+  assert.equal(room.roundCounter, 2);
+  assert.equal(gbtCalls, 1);
+  const jobId2 = room.activeRooms[0].job.id;
+
+  // Advancing the Bitcoin network tip MUST fetch a new template and rebuild the job
+  rpc.advance();
+  await room.pollTip();
+  assert.equal(gbtCalls, 2);
+  assert.notEqual(room.activeRooms[0].job.id, jobId2);
+  const jobId3 = room.activeRooms[0].job.id;
+
+  // Finding a block MUST fetch a new template and rebuild the job
+  const w = room.getWork();
+  const nonce = findNonce(room.activeRooms[0].job, w.extranonce, w.nonceStart);
+  const res = await room.submit({ jobId: w.jobId, extranonce: w.extranonce, nonce });
+  assert.equal(res.accepted, true);
+  assert.equal(gbtCalls, 3);
+  assert.notEqual(room.activeRooms[0].job.id, jobId3);
+});
+
 void ADDRS;

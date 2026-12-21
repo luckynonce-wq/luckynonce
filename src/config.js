@@ -88,7 +88,7 @@ export function loadConfig(env = process.env, { dotenv = true } = {}) {
     roundSeconds: int(env.ROUND_SECONDS, 600),
     lobbySeconds: int(env.LOBBY_SECONDS, 45),
     blockPollMs: int(env.BLOCK_POLL_MS, 2000),
-    templateRefreshSeconds: Math.max(0, int(env.TEMPLATE_REFRESH_SECONDS, 60)),
+    templateRefreshSeconds: Math.max(0, int(env.TEMPLATE_REFRESH_SECONDS, 0)),
     maxJoinsPerIpPerRound: int(env.MAX_JOINS_PER_IP_PER_ROUND, 3),
     workUnitSize: 2 ** workUnitLog2,
     coinbaseTag: tag,

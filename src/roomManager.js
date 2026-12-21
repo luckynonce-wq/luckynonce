@@ -288,7 +288,7 @@ export class RoomManager extends EventEmitter {
     if (!this.waitingRooms.length) return;
     this.busy = true;
     try {
-      await this.fetchTemplate();
+      if (!this.template) await this.fetchTemplate();
       this.roundCounter += 1;
       const startedAt = this.now();
       const endsAt = startedAt + this.config.roundSeconds * 1000;
